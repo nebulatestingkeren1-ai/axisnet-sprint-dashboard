@@ -56,33 +56,25 @@ npm run deploy:firebase
 
 ---
 
-## 3. Setup Login Microsoft / Outlook / Office 365 SSO (1 Kali)
+## 3. Setup Login Email & Password (1 Kali)
 
-Dashboard mendukung login menggunakan **Google (Gmail)** maupun **Microsoft / Outlook / Office 365 SSO**. Agar tombol **Continue with Microsoft / Outlook SSO** aktif:
+Dashboard mendukung 2 metode autentikasi: **Email & Password** (termasuk form **Daftar / Sign Up** dengan Nama Lengkap, Email, dan Password + fitur **Lupa Password**) serta **Google (Gmail)**. Agar login & pendaftaran **Email & Password** aktif:
 
-1. Buka [Azure Portal → Microsoft Entra ID → App registrations → New registration](https://portal.azure.com/#view/Microsoft_AAD_IAM/ActiveDirectoryMenuBlade/RegisteredApps).
-2. Isi nama aplikasi (mis. `AXISNET Sprint Dashboard`), lalu pilih **Supported account types**:
-   - **Accounts in any organizational directory (Any Microsoft Entra ID tenant - Multitenant) and personal Microsoft accounts (e.g. Skype, Xbox)** (agar mendukung akun Outlook personal maupun email kantor Microsoft 365).
-3. Pada **Redirect URI**, pilih platform **Web**, lalu masukkan URL handler Firebase Auth:
-   ```text
-   https://axisnet-sprint-dashboard.firebaseapp.com/__/auth/handler
-   ```
-4. Setelah dibuat, catat **Application (client) ID**, lalu buka **Certificates & secrets → New client secret** dan salin **Value** secret-nya.
-5. Buka **Firebase Console → project `axisnet-sprint-dashboard` → Authentication → Sign-in method → Add new provider → Microsoft**:
-   - Aktifkan toggle **Enable**.
-   - Masukkan **Application ID** dan **Application secret** dari Azure Portal, lalu klik **Save**.
-6. *(Opsional)* Jika ingin membatasi login hanya untuk 1 tenant Azure AD perusahaan, isi `MANUAL_SSO_CONFIG.microsoftTenant` di `public/app.js` dengan **Directory (tenant) ID** perusahaan.
+1. Buka [Firebase Console](https://console.firebase.google.com/) → pilih project **`axisnet-sprint-dashboard`**.
+2. Masuk ke **Authentication → Sign-in method**.
+3. Klik **Add new provider** (atau klik **Email/Password** bila sudah ada) → aktifkan toggle **Enable** (opsional: *Email link (passwordless)* tidak perlu diaktifkan) → klik **Save**.
+4. Pastikan **Google** juga tetap aktif di daftar **Sign-in method**, dan domain `nebulatestingkeren1-ai.github.io` sudah ditambahkan di **Authentication → Settings → Authorized domains**.
 
 ---
 
 ## 4. Alur Waiting Approval & Notifikasi Email (Gratis / Firebase Spark Plan)
 
-1. Setiap user baru yang login via **Google** atau **Microsoft / Outlook SSO** (selama belum di-approve atau di-pre-approve) otomatis masuk ke halaman **Waiting Approval (`Menunggu Approval PM`)** dengan status `pending` dan role default `dev`.
+1. Setiap user baru yang mendaftar lewat form **Sign Up (Nama, Email & Password)** atau login via **Google** (selama belum di-approve atau di-pre-approve) otomatis masuk ke halaman **Waiting Approval (`Menunggu Approval PM`)** dengan status `pending` dan role default `dev`.
 2. User dapat memantau status secara real-time atau menekan tombol **Cek Status Sekarang**, sedangkan Admin menerima notifikasi antrean di **Account Mgmt**.
 3. Untuk mengirim **email notifikasi otomatis** saat user disetujui tanpa perlu upgrade ke Firebase Blaze Plan:
    - Buka menu **Account Mgmt → Notifikasi Email** (khusus Admin).
    - Pilih salah satu metode gratis berikut lalu simpan:
-     - **EmailJS** *(gratis 200 email/bulan, cocok untuk Outlook & Gmail)*: isi `Service ID`, `Template ID`, dan `Public Key` dengan variabel `{{to_email}}`, `{{to_name}}`, `{{role}}`, `{{approved_by}}`, `{{dashboard_url}}`, `{{subject}}`, `{{message}}`.
+     - **EmailJS** *(gratis 200 email/bulan, cocok untuk Gmail, Outlook, maupun SMTP email lain)*: isi `Service ID`, `Template ID`, dan `Public Key` dengan variabel `{{to_email}}`, `{{to_name}}`, `{{role}}`, `{{approved_by}}`, `{{dashboard_url}}`, `{{subject}}`, `{{message}}`.
      - **HTTPS Webhook** *(Microsoft Power Automate Outlook / Google Apps Script)*: tempel URL `https://...` webhook (di panel **Notifikasi Email** juga tersedia snippet Google Apps Script yang tinggal copy-paste & deploy sebagai Web App).
    - Klik **Kirim Test Email ke Email Saya** untuk verifikasi, lalu aktifkan checkbox pengiriman otomatis dan simpan.
 
@@ -92,7 +84,7 @@ Dashboard mendukung login menggunakan **Google (Gmail)** maupun **Microsoft / Ou
 
 ### Deploy Rules ke Firebase
 
-Setiap ada pembaruan di `firestore.rules` (termasuk dukungan Microsoft SSO, field tracking email approval, dan koleksi `admin_settings`), jalankan dari root repo:
+Setiap ada pembaruan di `firestore.rules` (termasuk dukungan Email/Password `password`, field tracking email approval, dan koleksi `admin_settings`), jalankan dari root repo:
 
 ```bash
 npm run deploy:rules
@@ -100,14 +92,14 @@ npm run deploy:rules
 
 ### Bootstrap Dokumen Admin Pertama (1 Kali)
 
-`firestore.rules` menerapkan prinsip *least-privilege*: daftar user tidak bisa dibaca publik dan user baru yang mendaftar lewat Google maupun Microsoft / Outlook otomatis berstatus `pending`. Untuk menunjuk Admin pertama:
+`firestore.rules` menerapkan prinsip *least-privilege*: daftar user tidak bisa dibaca publik dan user baru yang mendaftar lewat Email/Password maupun Google otomatis berstatus `pending`. Untuk menunjuk Admin pertama:
 
 1. Buka **Firebase Console → Firestore Database → Data**.
 2. Buat dokumen pada path berikut (gunakan huruf kecil semua untuk email):
    ```text
    artifacts/axisnet-dashboard/public/data/users/<email-admin-lowercase>
    ```
-   Contoh ID dokumen: `nama.admin@gmail.com` atau `nama.admin@outlook.com`
+   Contoh ID dokumen: `nama.admin@gmail.com` atau `admin@perusahaan.com`
 3. Isi field minimal berikut:
    ```json
    {
@@ -116,7 +108,7 @@ npm run deploy:rules
      "status": "approved"
    }
    ```
-4. Setelah login dengan akun tersebut, Admin dapat menyetujui user baru, menetapkan role (`admin`, `ao`, `dev`), mengatur notifikasi email otomatis, atau melakukan *pre-approve* email langsung dari menu **Account Mgmt** di dashboard.
+4. Setelah login dengan akun tersebut (via Google atau Email & Password yang sudah terdaftar di Firebase Auth), Admin dapat menyetujui user baru, menetapkan role (`admin`, `ao`, `dev`), mengatur notifikasi email otomatis, atau melakukan *pre-approve* email langsung dari menu **Account Mgmt** di dashboard.
 
 ---
 

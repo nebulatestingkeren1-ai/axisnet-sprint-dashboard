@@ -2,8 +2,11 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/fireba
 import {
   getAuth,
   GoogleAuthProvider,
-  OAuthProvider,
   signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  updateProfile,
+  sendPasswordResetEmail,
   signOut
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
@@ -38,12 +41,6 @@ const MANUAL_FIREBASE_CONFIG = {
   messagingSenderId: "848742425254",
   appId: "1:848742425254:web:aee647833bf9d510a5ca67",
   measurementId: "G-X85M72MPXN"
-};
-
-// Opsional: isi Tenant ID Azure AD / Entra ID khusus perusahaan jika ingin membatasi ke 1 organisasi.
-// Biarkan kosong ('') untuk multi-tenant 'common' (support akun Outlook personal & kantor).
-const MANUAL_SSO_CONFIG = {
-  microsoftTenant: ''
 };
 
 const APP_NAMESPACE = 'axisnet-dashboard';
@@ -763,6 +760,13 @@ function showAuthAlert(msg) {
   box.classList.toggle('hidden', !msg);
 }
 
+function showAuthInfo(msg) {
+  const box = document.getElementById('authInfoBox');
+  if (!box) return;
+  box.textContent = msg || '';
+  box.classList.toggle('hidden', !msg);
+}
+
 function showAuthError(msg) {
   const box = document.getElementById('authErrorBox');
   if (!box) return;
@@ -770,18 +774,74 @@ function showAuthError(msg) {
   box.classList.toggle('hidden', !msg);
 }
 
+function setAuthButtonsDisabled(disabled) {
+  ['googleAuthBtn', 'emailSignInBtn', 'emailSignUpBtn', 'forgotPasswordBtn'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = Boolean(disabled);
+  });
+}
+
+window.switchAuthMode = function(mode = 'signin') {
+  const isSignUp = mode === 'signup';
+  const signInForm = document.getElementById('emailSignInForm');
+  const signUpForm = document.getElementById('emailSignUpForm');
+  const signInBtn = document.getElementById('authTabBtnSignIn');
+  const signUpBtn = document.getElementById('authTabBtnSignUp');
+
+  if (signInForm) signInForm.classList.toggle('hidden', isSignUp);
+  if (signUpForm) signUpForm.classList.toggle('hidden', !isSignUp);
+
+  const activeCls = 'py-2 px-3 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 text-axis-700 dark:text-white shadow-sm cursor-pointer transition';
+  const inactiveCls = 'py-2 px-3 rounded-lg text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer transition';
+  if (signInBtn) signInBtn.className = isSignUp ? inactiveCls : activeCls;
+  if (signUpBtn) signUpBtn.className = isSignUp ? activeCls : inactiveCls;
+
+  showAuthError('');
+  showAuthInfo('');
+  safeCreateIcons();
+};
+
+window.togglePasswordVisibility = function(inputId, btnEl) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const reveal = input.type === 'password';
+  input.type = reveal ? 'text' : 'password';
+  if (btnEl) {
+    btnEl.innerHTML = reveal
+      ? '<i data-lucide="eye-off" class="w-4 h-4"></i>'
+      : '<i data-lucide="eye" class="w-4 h-4"></i>';
+    safeCreateIcons();
+  }
+};
+
 function mapAuthError(err, providerLabel = 'Login') {
   const code = (err && err.code) || '';
   const host = window.location.hostname || 'domain-ini';
-  const isMs = String(providerLabel || '').toLowerCase().includes('microsoft');
+  const isEmail = String(providerLabel || '').toLowerCase().includes('email');
+
+  if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found')) {
+    return 'Email atau password salah. Pastikan akun sudah terdaftar atau klik tab Daftar.';
+  }
+  if (code.includes('email-already-in-use')) {
+    return 'Email ini sudah terdaftar. Silakan masuk melalui tab Masuk atau gunakan tombol Google (Gmail).';
+  }
+  if (code.includes('weak-password')) {
+    return 'Password terlalu lemah. Gunakan minimal 6 karakter.';
+  }
+  if (code.includes('invalid-email')) {
+    return 'Format alamat email tidak valid.';
+  }
+  if (code.includes('too-many-requests')) {
+    return 'Terlalu banyak percobaan gagal. Tunggu beberapa menit lalu coba lagi, atau klik Lupa password.';
+  }
   if (code.includes('operation-not-allowed')) {
-    if (isMs) {
-      return 'Provider Microsoft / Outlook SSO belum aktif: buka Firebase Console -> Authentication -> Sign-in method -> Microsoft, lalu Enable dan masukkan Azure Application ID & Client Secret.';
+    if (isEmail) {
+      return 'Provider login Email/Password belum aktif: buka Firebase Console -> Authentication -> Sign-in method -> Email/Password, lalu Enable.';
     }
     return 'Provider login Google belum aktif: buka Firebase Console -> Authentication -> Sign-in method, lalu Enable Google.';
   }
   if (code.includes('account-exists-with-different-credential')) {
-    return 'Email ini sudah terdaftar menggunakan metode login lain (Google vs Microsoft / Outlook SSO). Silakan login menggunakan provider yang sama saat pertama mendaftar.';
+    return 'Email ini sudah terdaftar menggunakan metode login lain. Silakan login menggunakan metode yang sama saat pertama mendaftar.';
   }
   if (code.includes('unauthorized-domain')) {
     return `Domain "${host}" belum di-whitelist. Tambahkan "${host}" di Firebase Console -> Authentication -> Settings -> Authorized domains.`;
@@ -795,7 +855,7 @@ function mapAuthError(err, providerLabel = 'Login') {
   if (code.includes('permission-denied')) {
     return 'Akses Firestore ditolak. Pastikan Firestore Rules terbaru sudah di-Publish untuk user yang terautentikasi.';
   }
-  return (err && err.message) || 'Terjadi kesalahan saat proses login.';
+  return (err && err.message) || 'Terjadi kesalahan saat proses autentikasi.';
 }
 
 async function logAuthEvent(email, name, event, expiresAt = null) {
@@ -819,8 +879,8 @@ async function logAuthEvent(email, name, event, expiresAt = null) {
 function getSupportedAuthProvider(user) {
   if (!user || !user.email) return null;
   const providers = Array.isArray(user.providerData) ? user.providerData : [];
-  if (providers.some(p => p && p.providerId === 'microsoft.com')) return 'microsoft';
   if (providers.some(p => p && p.providerId === 'google.com')) return 'google';
+  if (providers.some(p => p && p.providerId === 'password')) return 'password';
   return null;
 }
 
@@ -829,13 +889,13 @@ function isSupportedAuthenticatedUser(user) {
 }
 
 function getProviderLabel(provider) {
-  return provider === 'microsoft' ? 'Microsoft / Outlook SSO' : 'Google (Gmail)';
+  return provider === 'password' ? 'Email & Password' : 'Google (Gmail)';
 }
 
 function getProviderBadgeHtml(provider, longLabel = false) {
-  if (provider === 'microsoft') {
-    const text = longLabel ? '✓ Outlook / SSO Verified' : '✓ Outlook SSO';
-    return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300">${text}</span>`;
+  if (provider === 'password') {
+    const text = longLabel ? '✓ Email & Password' : '✓ Email';
+    return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300">${text}</span>`;
   }
   if (provider === 'google') {
     const text = longLabel ? '✓ Gmail Verified' : '✓ Google';
@@ -868,7 +928,7 @@ async function bootstrapFirebaseAuth() {
       }
       clearLocalSession();
       if (activeUser && !detectedProvider) {
-        showAuthAlert('Login hanya diizinkan menggunakan Akun Google (Gmail) atau Microsoft / Outlook SSO.');
+        showAuthAlert('Login hanya diizinkan menggunakan Email & Password atau Akun Google (Gmail).');
       }
       showScreen('auth');
       return;
@@ -882,7 +942,7 @@ async function bootstrapFirebaseAuth() {
       await logAuthEvent(verifiedEmail, activeUser.displayName || verifiedEmail.split('@')[0], 'SESSION_EXPIRED', saved.expiresAt);
       try { await signOut(auth); } catch (e) {}
       firebaseUser = null;
-      showAuthAlert('Sesi login kamu sudah habis (batas 2 bulan / 60 hari). Silakan login kembali dengan Google (Gmail) atau Microsoft / Outlook SSO.');
+      showAuthAlert('Sesi login kamu sudah habis (batas 2 bulan / 60 hari). Silakan login kembali dengan Email & Password atau Akun Google (Gmail).');
       showScreen('auth');
       return;
     }
@@ -909,13 +969,13 @@ async function finishFirebaseLogin(user, nameInput = '', providerName = '') {
     try { await signOut(auth); } catch (e) {}
     firebaseUser = null;
     clearLocalSession();
-    showAuthError('Akses ditolak: Wajib menggunakan Akun Google (Gmail) atau Microsoft / Outlook SSO.');
+    showAuthError('Akses ditolak: Wajib menggunakan Email & Password atau Akun Google (Gmail).');
     return;
   }
   const resolvedProvider = providerName || detected;
   firebaseUser = user;
   const email = String(user.email || '').toLowerCase();
-  const name = nameInput || user.displayName || email.split('@')[0];
+  const name = (nameInput || user.displayName || '').trim() || email.split('@')[0];
   const photoURL = sanitizeHttpUrl(user.photoURL || '');
   const session = saveLocalSession(email, name, photoURL, resolvedProvider);
   await checkAndRouteUser(email, name, false, session, photoURL, resolvedProvider);
@@ -926,11 +986,9 @@ window.handleGoogleAuth = async function() {
     showAuthError('Firebase belum dikonfigurasi.');
     return;
   }
-  const gBtn = document.getElementById('googleAuthBtn');
-  const msBtn = document.getElementById('microsoftAuthBtn');
-  if (gBtn) gBtn.disabled = true;
-  if (msBtn) msBtn.disabled = true;
+  setAuthButtonsDisabled(true);
   showAuthError('');
+  showAuthInfo('');
   try {
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
@@ -940,45 +998,128 @@ window.handleGoogleAuth = async function() {
     console.error('Google auth error:', err);
     showAuthError(mapAuthError(err, 'Google (Gmail)'));
   } finally {
-    if (gBtn) gBtn.disabled = false;
-    if (msBtn) msBtn.disabled = false;
+    setAuthButtonsDisabled(false);
   }
 };
 
-window.handleMicrosoftAuth = async function() {
+window.handleEmailSignIn = async function(e) {
+  e?.preventDefault?.();
   if (!auth) {
     showAuthError('Firebase belum dikonfigurasi.');
     return;
   }
-  const msBtn = document.getElementById('microsoftAuthBtn');
-  const gBtn = document.getElementById('googleAuthBtn');
-  if (msBtn) msBtn.disabled = true;
-  if (gBtn) gBtn.disabled = true;
+  const emailInput = document.getElementById('signInEmail');
+  const passInput = document.getElementById('signInPassword');
+  const email = (emailInput?.value || '').trim().toLowerCase();
+  const password = passInput?.value || '';
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    showAuthError('Masukkan alamat email yang valid.');
+    return;
+  }
+  if (!password) {
+    showAuthError('Masukkan password kamu.');
+    return;
+  }
+
+  setAuthButtonsDisabled(true);
   showAuthError('');
+  showAuthInfo('');
   try {
-    const provider = new OAuthProvider('microsoft.com');
-    provider.addScope('email');
-    provider.addScope('profile');
-    provider.addScope('openid');
-    const customParams = { prompt: 'select_account' };
-    if (MANUAL_SSO_CONFIG.microsoftTenant) {
-      customParams.tenant = MANUAL_SSO_CONFIG.microsoftTenant;
-    }
-    provider.setCustomParameters(customParams);
-    const cred = await signInWithPopup(auth, provider);
-    await finishFirebaseLogin(cred.user, '', 'microsoft');
+    const cred = await signInWithEmailAndPassword(auth, email, password);
+    await finishFirebaseLogin(cred.user, cred.user.displayName || '', 'password');
+    if (passInput) passInput.value = '';
   } catch (err) {
-    console.error('Microsoft auth error:', err);
-    showAuthError(mapAuthError(err, 'Microsoft / Outlook SSO'));
+    console.error('Email sign-in error:', err);
+    showAuthError(mapAuthError(err, 'Email & Password'));
   } finally {
-    if (msBtn) msBtn.disabled = false;
-    if (gBtn) gBtn.disabled = false;
+    setAuthButtonsDisabled(false);
+  }
+};
+
+window.handleEmailSignUp = async function(e) {
+  e?.preventDefault?.();
+  if (!auth) {
+    showAuthError('Firebase belum dikonfigurasi.');
+    return;
+  }
+  const nameInput = document.getElementById('signUpName');
+  const emailInput = document.getElementById('signUpEmail');
+  const passInput = document.getElementById('signUpPassword');
+  const confirmInput = document.getElementById('signUpConfirmPassword');
+
+  const cleanName = (nameInput?.value || '').trim();
+  const email = (emailInput?.value || '').trim().toLowerCase();
+  const password = passInput?.value || '';
+  const confirmPassword = confirmInput?.value || '';
+
+  if (cleanName.length < 2) {
+    showAuthError('Masukkan nama lengkap minimal 2 karakter.');
+    return;
+  }
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    showAuthError('Masukkan alamat email yang valid.');
+    return;
+  }
+  if (password.length < 6) {
+    showAuthError('Password minimal 6 karakter.');
+    return;
+  }
+  if (password !== confirmPassword) {
+    showAuthError('Konfirmasi password tidak cocok.');
+    return;
+  }
+
+  setAuthButtonsDisabled(true);
+  showAuthError('');
+  showAuthInfo('');
+  try {
+    const cred = await createUserWithEmailAndPassword(auth, email, password);
+    try {
+      await updateProfile(cred.user, { displayName: cleanName });
+    } catch (profErr) {
+      console.warn('updateProfile warning:', profErr);
+    }
+    await finishFirebaseLogin(cred.user, cleanName, 'password');
+    if (passInput) passInput.value = '';
+    if (confirmInput) confirmInput.value = '';
+  } catch (err) {
+    console.error('Email sign-up error:', err);
+    showAuthError(mapAuthError(err, 'Email & Password'));
+  } finally {
+    setAuthButtonsDisabled(false);
+  }
+};
+
+window.handleForgotPassword = async function() {
+  if (!auth) {
+    showAuthError('Firebase belum dikonfigurasi.');
+    return;
+  }
+  const email = (document.getElementById('signInEmail')?.value || '').trim().toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    showAuthInfo('');
+    showAuthError('Masukkan alamat email kamu di kolom Email terlebih dahulu untuk reset password.');
+    return;
+  }
+
+  setAuthButtonsDisabled(true);
+  showAuthError('');
+  showAuthInfo('');
+  try {
+    await sendPasswordResetEmail(auth, email);
+    showAuthInfo(`Link reset password telah dikirim ke ${email}. Cek Inbox atau folder Spam kamu.`);
+  } catch (err) {
+    console.error('Forgot password error:', err);
+    showAuthError(mapAuthError(err, 'Email & Password'));
+  } finally {
+    setAuthButtonsDisabled(false);
   }
 };
 
 async function checkAndRouteUser(email, displayName, isAuto = false, sessionObj = null, photoURL = '', authProvider = 'google') {
   email = String(email).toLowerCase();
-  const normalizedProvider = authProvider === 'microsoft' ? 'microsoft' : 'google';
+  const normalizedProvider = authProvider === 'password' ? 'password' : 'google';
   try {
     const session = sessionObj || currentSession || saveLocalSession(email, displayName, photoURL, normalizedProvider);
     const userRef = docRef('users', email);
@@ -1001,7 +1142,7 @@ async function checkAndRouteUser(email, displayName, isAuto = false, sessionObj 
       const patch = {};
       const cleanPhoto = sanitizeHttpUrl(photoURL);
       if (cleanPhoto && profile.photoURL !== cleanPhoto) patch.photoURL = cleanPhoto;
-      if ((normalizedProvider === 'google' || normalizedProvider === 'microsoft') && profile.authProvider !== normalizedProvider) {
+      if ((normalizedProvider === 'google' || normalizedProvider === 'password') && profile.authProvider !== normalizedProvider) {
         patch.authProvider = normalizedProvider;
       }
       if (displayName && !profile.displayName) patch.displayName = displayName;
@@ -1278,6 +1419,8 @@ window.handleLogout = async function() {
   const pp = document.getElementById('profilePopover');
   if (pp) pp.classList.add('hidden');
   showAuthAlert('');
+  showAuthError('');
+  showAuthInfo('');
   showScreen('auth');
 };
 
@@ -1530,9 +1673,9 @@ function updateHeaderForUser() {
   if (popEmail) popEmail.textContent = currentUserProfile.email;
   if (popRole) popRole.textContent = `Role: ${getRoleLabel(role)}`;
   if (verifiedBadge) {
-    if (activeProvider === 'microsoft') {
-      verifiedBadge.textContent = '✓ Outlook SSO';
-      verifiedBadge.className = 'px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 text-[9px] font-extrabold shrink-0';
+    if (activeProvider === 'password') {
+      verifiedBadge.textContent = '✓ Email';
+      verifiedBadge.className = 'px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 text-[9px] font-extrabold shrink-0';
     } else if (activeProvider === 'google') {
       verifiedBadge.textContent = '✓ Google';
       verifiedBadge.className = 'px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 text-[9px] font-extrabold shrink-0';
@@ -2114,7 +2257,7 @@ function buildApprovalEmailParams(targetUser, role, cfg, isTest = false) {
     `${isTest ? '[INI EMAIL UJI COBA] ' : ''}Akses akun kamu (${email}) ke AXISNET Sprint & Release Management Dashboard telah disetujui oleh ${approvedBy}.\n\n` +
     `Role kamu: ${roleLabel}\n` +
     `Buka dashboard: ${dashUrl}\n\n` +
-    `Silakan login menggunakan Google atau Microsoft / Outlook SSO yang sama.\n\n` +
+    `Silakan login menggunakan Email & Password atau Google (Gmail) yang kamu daftarkan.\n\n` +
     `Salam,\n${senderName}`;
 
   return {
@@ -2325,7 +2468,7 @@ window.handlePreApproveEmail = async function(e) {
       approvedAt: Date.now(),
       approvedBy: currentUserProfile.email
     };
-    if (existing?.authProvider === 'google' || existing?.authProvider === 'microsoft') {
+    if (existing?.authProvider === 'google' || existing?.authProvider === 'password') {
       payload.authProvider = existing.authProvider;
     }
     if (existing?.photoURL) {

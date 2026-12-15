@@ -16,7 +16,7 @@ rules_version = '2';
 //      - status: string (required, enum: ['pending', 'approved', 'rejected'])
 //      - displayName: string (optional, 0..150 chars)
 //      - photoURL: string (optional, empty or http(s) URL, <= 1000 chars)
-//      - authProvider: string (optional, enum: ['google', 'microsoft'])
+//      - authProvider: string (optional, enum: ['google', 'password'])
 //      - requestedAt: int (optional, epoch ms >= 0)
 //      - approvedAt: int (optional, epoch ms >= 0)
 //      - approvedBy: string (optional, valid email, <= 150 chars)
@@ -172,7 +172,7 @@ service cloud.firestore {
     // Global Authentication, Identity & RBAC Helper Functions
     // ------------------------------------------------------------------------
 
-    // Require Google Sign-In (verified email) or Microsoft / Outlook SSO
+    // Require Google Sign-In (verified email) or Email & Password authentication
     function isAuthenticated() {
       return request.auth != null
         && request.auth.token.email is string
@@ -182,7 +182,7 @@ service cloud.firestore {
             request.auth.token.firebase.sign_in_provider == 'google.com'
             && (!('email_verified' in request.auth.token) || request.auth.token.email_verified == true)
           )
-          || request.auth.token.firebase.sign_in_provider == 'microsoft.com'
+          || request.auth.token.firebase.sign_in_provider == 'password'
         );
     }
 
@@ -319,7 +319,7 @@ service cloud.firestore {
         && data.status in ['pending', 'approved', 'rejected']
         && isValidOptionalString(data, 'displayName', 0, 150)
         && isValidOptionalUrl(data, 'photoURL')
-        && (!('authProvider' in data) || data.authProvider in ['google', 'microsoft'])
+        && (!('authProvider' in data) || data.authProvider in ['google', 'password'])
         && (!('requestedAt' in data) || isValidEpochMs(data.requestedAt))
         && (!('approvedAt' in data) || isValidEpochMs(data.approvedAt))
         && (!('approvedBy' in data) || isValidEmail(data.approvedBy))

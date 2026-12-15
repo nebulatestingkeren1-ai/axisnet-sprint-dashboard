@@ -74,7 +74,7 @@
           </div>
         </div>
         <p class="mt-4 text-xs text-axis-100/90 leading-relaxed">
-          Masuk atau daftar menggunakan <strong>Akun Google (Gmail)</strong> atau <strong>Microsoft / Outlook SSO</strong>
+          Masuk atau daftar menggunakan <strong>Email &amp; Password</strong> atau <strong>Akun Google (Gmail)</strong>
         </p>
       </div>
 
@@ -85,8 +85,91 @@
           <span id="authSessionAlertText"></span>
         </div>
 
+        <!-- Sign In / Sign Up Mode Switcher -->
+        <div class="grid grid-cols-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/70">
+          <button id="authTabBtnSignIn" type="button" onclick="switchAuthMode('signin')" class="py-2 px-3 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 text-axis-700 dark:text-white shadow-sm cursor-pointer transition">
+            Masuk (Sign In)
+          </button>
+          <button id="authTabBtnSignUp" type="button" onclick="switchAuthMode('signup')" class="py-2 px-3 rounded-lg text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer transition">
+            Daftar (Sign Up)
+          </button>
+        </div>
+
+        <!-- Email & Password Sign In Form -->
+        <form id="emailSignInForm" onsubmit="handleEmailSignIn(event)" class="space-y-3">
+          <div>
+            <label for="signInEmail" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Email</label>
+            <input id="signInEmail" type="email" required autocomplete="email" placeholder="nama@email.com" class="w-full px-3.5 py-2.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-axis-500" />
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="signInPassword" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">Password</label>
+              <button id="forgotPasswordBtn" type="button" onclick="handleForgotPassword()" class="text-[11px] font-semibold text-axis-600 dark:text-axis-400 hover:underline cursor-pointer">
+                Lupa password?
+              </button>
+            </div>
+            <div class="relative">
+              <input id="signInPassword" type="password" required autocomplete="current-password" placeholder="Masukkan password" class="w-full pl-3.5 pr-10 py-2.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-axis-500" />
+              <button type="button" onclick="togglePasswordVisibility('signInPassword', this)" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer" title="Tampilkan / Sembunyikan Password">
+                <i data-lucide="eye" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+          <button id="emailSignInBtn" type="submit" class="w-full py-3 px-4 rounded-xl text-xs sm:text-sm font-bold bg-axis-600 hover:bg-axis-700 text-white shadow-sm shadow-axis-600/20 transition cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60">
+            <i data-lucide="log-in" class="w-4 h-4"></i>
+            <span>Masuk dengan Email</span>
+          </button>
+        </form>
+
+        <!-- Email & Password Sign Up Form -->
+        <form id="emailSignUpForm" onsubmit="handleEmailSignUp(event)" class="hidden space-y-3">
+          <div>
+            <label for="signUpName" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Nama Lengkap</label>
+            <input id="signUpName" type="text" required minlength="2" maxlength="120" autocomplete="name" placeholder="Contoh: Budi Santoso" class="w-full px-3.5 py-2.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-axis-500" />
+          </div>
+          <div>
+            <label for="signUpEmail" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Email</label>
+            <input id="signUpEmail" type="email" required autocomplete="email" placeholder="nama@email.com" class="w-full px-3.5 py-2.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-axis-500" />
+          </div>
+          <div>
+            <label for="signUpPassword" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Password</label>
+            <div class="relative">
+              <input id="signUpPassword" type="password" required minlength="6" autocomplete="new-password" placeholder="Minimal 6 karakter" class="w-full pl-3.5 pr-10 py-2.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-axis-500" />
+              <button type="button" onclick="togglePasswordVisibility('signUpPassword', this)" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer" title="Tampilkan / Sembunyikan Password">
+                <i data-lucide="eye" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+          <div>
+            <label for="signUpConfirmPassword" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Konfirmasi Password</label>
+            <div class="relative">
+              <input id="signUpConfirmPassword" type="password" required minlength="6" autocomplete="new-password" placeholder="Ulangi password" class="w-full pl-3.5 pr-10 py-2.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-axis-500" />
+              <button type="button" onclick="togglePasswordVisibility('signUpConfirmPassword', this)" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer" title="Tampilkan / Sembunyikan Password">
+                <i data-lucide="eye" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+          <button id="emailSignUpBtn" type="submit" class="w-full py-3 px-4 rounded-xl text-xs sm:text-sm font-bold bg-axis-600 hover:bg-axis-700 text-white shadow-sm shadow-axis-600/20 transition cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60">
+            <i data-lucide="user-plus" class="w-4 h-4"></i>
+            <span>Daftar Akun Baru</span>
+          </button>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed text-center">
+            Setelah daftar, akun akan masuk ke halaman Waiting Approval dan notifikasi email dikirim saat disetujui Admin.
+          </p>
+        </form>
+
+        <div id="authInfoBox" class="hidden p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 font-medium leading-relaxed"></div>
+        <div id="authErrorBox" class="hidden p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 font-medium leading-relaxed"></div>
+
+        <!-- Divider -->
+        <div class="relative flex items-center py-0.5">
+          <div class="flex-grow border-t border-slate-200 dark:border-slate-800"></div>
+          <span class="shrink-0 mx-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">atau lanjutkan dengan</span>
+          <div class="flex-grow border-t border-slate-200 dark:border-slate-800"></div>
+        </div>
+
         <!-- Google (Gmail) OAuth Sign-In / Register -->
-        <button id="googleAuthBtn" type="button" onclick="handleGoogleAuth()" class="w-full py-3.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-slate-800 dark:text-white border-2 border-slate-200 dark:border-slate-700 hover:border-axis-400 dark:hover:border-axis-500 shadow-sm transition cursor-pointer flex items-center justify-center gap-2.5">
+        <button id="googleAuthBtn" type="button" onclick="handleGoogleAuth()" class="w-full py-3 px-4 rounded-xl text-xs sm:text-sm font-bold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-slate-800 dark:text-white border-2 border-slate-200 dark:border-slate-700 hover:border-axis-400 dark:hover:border-axis-500 shadow-sm transition cursor-pointer flex items-center justify-center gap-2.5 disabled:opacity-60">
           <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24">
             <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
             <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
@@ -96,22 +179,9 @@
           <span>Continue with Google (Gmail)</span>
         </button>
 
-        <!-- Microsoft / Outlook / Office 365 SSO Sign-In / Register -->
-        <button id="microsoftAuthBtn" type="button" onclick="handleMicrosoftAuth()" class="w-full py-3.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-slate-800 dark:text-white border-2 border-slate-200 dark:border-slate-700 hover:border-sky-400 dark:hover:border-sky-500 shadow-sm transition cursor-pointer flex items-center justify-center gap-2.5">
-          <svg class="w-5 h-5 shrink-0" viewBox="0 0 21 21" aria-hidden="true">
-            <rect x="1" y="1" width="9" height="9" fill="#F25022"/>
-            <rect x="11" y="1" width="9" height="9" fill="#7FBA00"/>
-            <rect x="1" y="11" width="9" height="9" fill="#00A4EF"/>
-            <rect x="11" y="11" width="9" height="9" fill="#FFB900"/>
-          </svg>
-          <span>Continue with Microsoft / Outlook SSO</span>
-        </button>
-
-        <div id="authErrorBox" class="hidden p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 font-medium leading-relaxed"></div>
-
         <div class="px-3.5 py-2.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-800/50 flex items-center justify-center gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-300">
           <i data-lucide="shield-check" class="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400"></i>
-          <span>Google &amp; Microsoft SSO • Admin Approval Required</span>
+          <span>Email &amp; Password / Google • Admin Approval Required</span>
         </div>
       </div>
     </div>
@@ -903,13 +973,13 @@
             <div class="xl:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
               <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 mb-1">
                 <i data-lucide="mail-plus" class="w-4 h-4 text-axis-600"></i>
-                Pre-Approve / Daftarkan Email (Gmail / Outlook)
+                Pre-Approve / Daftarkan Email (Email / Gmail)
               </h3>
-              <p class="text-[11px] text-slate-500 mb-4">Email Google (Gmail) atau Microsoft / Outlook yang di-pre-approve bisa langsung masuk tanpa menunggu layar pending.</p>
+              <p class="text-[11px] text-slate-500 mb-4">Email yang di-pre-approve bisa langsung masuk setelah Sign Up (Email &amp; Password) atau login Google (Gmail) tanpa menunggu layar pending.</p>
               <form onsubmit="handlePreApproveEmail(event)" class="space-y-3">
                 <div>
-                  <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Email Address (Gmail / Outlook / Corporate)</label>
-                  <input id="inviteEmailInput" required type="email" placeholder="teammate@gmail.com / nama@outlook.com" class="w-full px-3.5 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500" />
+                  <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Email Address</label>
+                  <input id="inviteEmailInput" required type="email" placeholder="nama@email.com" class="w-full px-3.5 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500" />
                 </div>
                 <div>
                   <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Assign Role</label>
