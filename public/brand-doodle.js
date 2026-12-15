@@ -1068,13 +1068,14 @@ export function applyBrandDoodle(options = {}) {
 
   const gridEl = document.getElementById('doodleThemeGrid');
   if (gridEl) {
+    const prevScroll = gridEl.scrollTop || 0;
     gridEl.innerHTML = BRAND_DOODLE_THEMES.map((item) => {
       const isActive = item.id === theme.id;
       const isAutoToday = autoResolved.theme.id === item.id;
       const activeCls = isActive
         ? 'border-axis-500 bg-axis-50/90 dark:bg-axis-950/50 text-axis-800 dark:text-axis-200 ring-1 ring-axis-500/40'
         : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-800/70 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200';
-      return `<button type="button" data-doodle-id="${escapeHtml(item.id)}" onclick="selectBrandDoodleTheme('${escapeHtml(item.id)}')" class="flex items-center gap-2 p-1.5 rounded-xl border text-left transition cursor-pointer ${activeCls}">
+      return `<button type="button" data-doodle-id="${escapeHtml(item.id)}" onclick="event.stopPropagation(); selectBrandDoodleTheme('${escapeHtml(item.id)}')" class="flex items-center gap-2 p-1.5 rounded-xl border text-left transition cursor-pointer ${activeCls}">
         <span class="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-sm shadow-sm text-white" style="background:${item.accentBg}">${escapeHtml(item.badgeGlyph)}</span>
         <span class="min-w-0 flex-1">
           <span class="block text-[11px] font-bold truncate">${escapeHtml(item.shortName)}</span>
@@ -1082,6 +1083,7 @@ export function applyBrandDoodle(options = {}) {
         </span>
       </button>`;
     }).join('');
+    gridEl.scrollTop = prevScroll;
   }
 
   const resetBtn = document.getElementById('doodleResetAutoBtn');
