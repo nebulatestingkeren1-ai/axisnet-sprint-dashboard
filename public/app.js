@@ -2,6 +2,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/fireba
 import {
   getAuth,
   GoogleAuthProvider,
+  OAuthProvider,
   signInWithPopup,
   signOut
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
@@ -37,6 +38,12 @@ const MANUAL_FIREBASE_CONFIG = {
   messagingSenderId: "848742425254",
   appId: "1:848742425254:web:aee647833bf9d510a5ca67",
   measurementId: "G-X85M72MPXN"
+};
+
+// Opsional: isi Tenant ID Azure AD / Entra ID khusus perusahaan jika ingin membatasi ke 1 organisasi.
+// Biarkan kosong ('') untuk multi-tenant 'common' (support akun Outlook personal & kantor).
+const MANUAL_SSO_CONFIG = {
+  microsoftTenant: ''
 };
 
 const APP_NAMESPACE = 'axisnet-dashboard';
@@ -327,7 +334,33 @@ let unsubPresence = null;
 let unsubLogs = null;
 let unsubActivityLogs = null;
 let unsubSettings = null;
+let unsubEmailSettings = null;
 let unsubUserWatch = null;
+
+function getDefaultDashboardUrl() {
+  try {
+    return `${window.location.origin}${window.location.pathname || '/'}`;
+  } catch (e) {
+    return 'https://nebulatestingkeren1-ai.github.io/axisnet-sprint-dashboard/';
+  }
+}
+
+function defaultEmailNotifSettings() {
+  return {
+    enabled: false,
+    mode: 'emailjs',
+    emailjsServiceId: '',
+    emailjsTemplateId: '',
+    emailjsPublicKey: '',
+    webhookUrl: '',
+    webhookSecret: '',
+    dashboardUrl: getDefaultDashboardUrl(),
+    senderName: 'AXISNET Sprint Dashboard',
+    customSubject: '[AXISNET Dashboard] Akses Dashboard Kamu Sudah Disetujui!'
+  };
+}
+
+let emailNotifSettings = defaultEmailNotifSettings();
 
 let presenceInterval = null;
 let presenceRefreshInterval = null;
@@ -737,23 +770,30 @@ function showAuthError(msg) {
   box.classList.toggle('hidden', !msg);
 }
 
-function mapAuthError(err) {
+function mapAuthError(err, providerLabel = 'Login') {
   const code = (err && err.code) || '';
   const host = window.location.hostname || 'domain-ini';
+  const isMs = String(providerLabel || '').toLowerCase().includes('microsoft');
   if (code.includes('operation-not-allowed')) {
+    if (isMs) {
+      return 'Provider Microsoft / Outlook SSO belum aktif: buka Firebase Console -> Authentication -> Sign-in method -> Microsoft, lalu Enable dan masukkan Azure Application ID & Client Secret.';
+    }
     return 'Provider login Google belum aktif: buka Firebase Console -> Authentication -> Sign-in method, lalu Enable Google.';
+  }
+  if (code.includes('account-exists-with-different-credential')) {
+    return 'Email ini sudah terdaftar menggunakan metode login lain (Google vs Microsoft / Outlook SSO). Silakan login menggunakan provider yang sama saat pertama mendaftar.';
   }
   if (code.includes('unauthorized-domain')) {
     return `Domain "${host}" belum di-whitelist. Tambahkan "${host}" di Firebase Console -> Authentication -> Settings -> Authorized domains.`;
   }
   if (code.includes('popup-blocked')) {
-    return 'Popup login Google diblokir browser. Izinkan popup untuk halaman ini atau buka langsung di tab browser baru.';
+    return `Popup ${providerLabel} diblokir browser. Izinkan popup untuk halaman ini atau buka langsung di tab browser baru.`;
   }
-  if (code.includes('popup-closed-by-user')) {
-    return 'Jendela login Google ditutup sebelum selesai. Silakan klik lagi.';
+  if (code.includes('popup-closed-by-user') || code.includes('cancelled-popup-request')) {
+    return `Jendela login ${providerLabel} ditutup sebelum selesai. Silakan klik lagi.`;
   }
   if (code.includes('permission-denied')) {
-    return 'Akses Firestore ditolak. Pastikan Firestore Rules sudah di-Publish untuk user yang terautentikasi.';
+    return 'Akses Firestore ditolak. Pastikan Firestore Rules terbaru sudah di-Publish untuk user yang terautentikasi.';
   }
   return (err && err.message) || 'Terjadi kesalahan saat proses login.';
 }
@@ -776,10 +816,32 @@ async function logAuthEvent(email, name, event, expiresAt = null) {
   }
 }
 
-function isGoogleAuthenticatedUser(user) {
-  if (!user || !user.email) return false;
+function getSupportedAuthProvider(user) {
+  if (!user || !user.email) return null;
   const providers = Array.isArray(user.providerData) ? user.providerData : [];
-  return providers.some(p => p && p.providerId === 'google.com');
+  if (providers.some(p => p && p.providerId === 'microsoft.com')) return 'microsoft';
+  if (providers.some(p => p && p.providerId === 'google.com')) return 'google';
+  return null;
+}
+
+function isSupportedAuthenticatedUser(user) {
+  return Boolean(getSupportedAuthProvider(user));
+}
+
+function getProviderLabel(provider) {
+  return provider === 'microsoft' ? 'Microsoft / Outlook SSO' : 'Google (Gmail)';
+}
+
+function getProviderBadgeHtml(provider, longLabel = false) {
+  if (provider === 'microsoft') {
+    const text = longLabel ? '✓ Outlook / SSO Verified' : '✓ Outlook SSO';
+    return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300">${text}</span>`;
+  }
+  if (provider === 'google') {
+    const text = longLabel ? '✓ Gmail Verified' : '✓ Google';
+    return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">${text}</span>`;
+  }
+  return '';
 }
 
 async function bootstrapFirebaseAuth() {
@@ -798,14 +860,15 @@ async function bootstrapFirebaseAuth() {
 
     const activeUser = auth.currentUser;
     const saved = readLocalSession();
+    const detectedProvider = getSupportedAuthProvider(activeUser);
 
-    if (!activeUser || !activeUser.email || !isGoogleAuthenticatedUser(activeUser)) {
+    if (!activeUser || !activeUser.email || !detectedProvider) {
       if (activeUser) {
         try { await signOut(auth); } catch (e) {}
       }
       clearLocalSession();
-      if (activeUser && !isGoogleAuthenticatedUser(activeUser)) {
-        showAuthAlert('Login hanya diizinkan menggunakan Akun Google (Gmail). Silakan klik Continue with Google.');
+      if (activeUser && !detectedProvider) {
+        showAuthAlert('Login hanya diizinkan menggunakan Akun Google (Gmail) atau Microsoft / Outlook SSO.');
       }
       showScreen('auth');
       return;
@@ -819,17 +882,18 @@ async function bootstrapFirebaseAuth() {
       await logAuthEvent(verifiedEmail, activeUser.displayName || verifiedEmail.split('@')[0], 'SESSION_EXPIRED', saved.expiresAt);
       try { await signOut(auth); } catch (e) {}
       firebaseUser = null;
-      showAuthAlert('Sesi login kamu sudah habis (batas 2 bulan / 60 hari). Silakan login kembali dengan Google (Gmail).');
+      showAuthAlert('Sesi login kamu sudah habis (batas 2 bulan / 60 hari). Silakan login kembali dengan Google (Gmail) atau Microsoft / Outlook SSO.');
       showScreen('auth');
       return;
     }
 
     firebaseUser = activeUser;
+    const activeProvider = detectedProvider || saved?.authProvider || 'google';
     const displayName = activeUser.displayName || (saved && saved.email === verifiedEmail ? saved.name : '') || verifiedEmail.split('@')[0];
     const photoURL = sanitizeHttpUrl(activeUser.photoURL || '');
-    const session = saveLocalSession(verifiedEmail, displayName, photoURL, 'google');
+    const session = saveLocalSession(verifiedEmail, displayName, photoURL, activeProvider);
 
-    await checkAndRouteUser(verifiedEmail, displayName, true, session, photoURL, 'google');
+    await checkAndRouteUser(verifiedEmail, displayName, true, session, photoURL, activeProvider);
   } catch (err) {
     console.error('bootstrapFirebaseAuth error:', err);
     clearLocalSession();
@@ -839,20 +903,22 @@ async function bootstrapFirebaseAuth() {
   }
 }
 
-async function finishFirebaseLogin(user, nameInput = '', providerName = 'google') {
-  if (!isGoogleAuthenticatedUser(user)) {
+async function finishFirebaseLogin(user, nameInput = '', providerName = '') {
+  const detected = getSupportedAuthProvider(user);
+  if (!detected) {
     try { await signOut(auth); } catch (e) {}
     firebaseUser = null;
     clearLocalSession();
-    showAuthError('Akses ditolak: Wajib menggunakan Akun Google (Gmail).');
+    showAuthError('Akses ditolak: Wajib menggunakan Akun Google (Gmail) atau Microsoft / Outlook SSO.');
     return;
   }
+  const resolvedProvider = providerName || detected;
   firebaseUser = user;
   const email = String(user.email || '').toLowerCase();
   const name = nameInput || user.displayName || email.split('@')[0];
   const photoURL = sanitizeHttpUrl(user.photoURL || '');
-  const session = saveLocalSession(email, name, photoURL, providerName);
-  await checkAndRouteUser(email, name, false, session, photoURL, providerName);
+  const session = saveLocalSession(email, name, photoURL, resolvedProvider);
+  await checkAndRouteUser(email, name, false, session, photoURL, resolvedProvider);
 }
 
 window.handleGoogleAuth = async function() {
@@ -860,8 +926,10 @@ window.handleGoogleAuth = async function() {
     showAuthError('Firebase belum dikonfigurasi.');
     return;
   }
-  const btn = document.getElementById('googleAuthBtn');
-  if (btn) btn.disabled = true;
+  const gBtn = document.getElementById('googleAuthBtn');
+  const msBtn = document.getElementById('microsoftAuthBtn');
+  if (gBtn) gBtn.disabled = true;
+  if (msBtn) msBtn.disabled = true;
   showAuthError('');
   try {
     const provider = new GoogleAuthProvider();
@@ -870,49 +938,72 @@ window.handleGoogleAuth = async function() {
     await finishFirebaseLogin(cred.user, '', 'google');
   } catch (err) {
     console.error('Google auth error:', err);
-    showAuthError(mapAuthError(err));
+    showAuthError(mapAuthError(err, 'Google (Gmail)'));
   } finally {
-    if (btn) btn.disabled = false;
+    if (gBtn) gBtn.disabled = false;
+    if (msBtn) msBtn.disabled = false;
+  }
+};
+
+window.handleMicrosoftAuth = async function() {
+  if (!auth) {
+    showAuthError('Firebase belum dikonfigurasi.');
+    return;
+  }
+  const msBtn = document.getElementById('microsoftAuthBtn');
+  const gBtn = document.getElementById('googleAuthBtn');
+  if (msBtn) msBtn.disabled = true;
+  if (gBtn) gBtn.disabled = true;
+  showAuthError('');
+  try {
+    const provider = new OAuthProvider('microsoft.com');
+    provider.addScope('email');
+    provider.addScope('profile');
+    provider.addScope('openid');
+    const customParams = { prompt: 'select_account' };
+    if (MANUAL_SSO_CONFIG.microsoftTenant) {
+      customParams.tenant = MANUAL_SSO_CONFIG.microsoftTenant;
+    }
+    provider.setCustomParameters(customParams);
+    const cred = await signInWithPopup(auth, provider);
+    await finishFirebaseLogin(cred.user, '', 'microsoft');
+  } catch (err) {
+    console.error('Microsoft auth error:', err);
+    showAuthError(mapAuthError(err, 'Microsoft / Outlook SSO'));
+  } finally {
+    if (msBtn) msBtn.disabled = false;
+    if (gBtn) gBtn.disabled = false;
   }
 };
 
 async function checkAndRouteUser(email, displayName, isAuto = false, sessionObj = null, photoURL = '', authProvider = 'google') {
   email = String(email).toLowerCase();
+  const normalizedProvider = authProvider === 'microsoft' ? 'microsoft' : 'google';
   try {
-    const session = sessionObj || currentSession || saveLocalSession(email, displayName, photoURL, authProvider);
+    const session = sessionObj || currentSession || saveLocalSession(email, displayName, photoURL, normalizedProvider);
     const userRef = docRef('users', email);
     const mySnap = await withTimeout(getDoc(userRef), 10000, 'Timeout memeriksa profil akun.');
 
     let profile;
     if (!mySnap.exists()) {
-      let hasAnyAdmin = false;
-      try {
-        const usersSnap = await withTimeout(getDocs(colRef('users')), 8000, 'Timeout membaca daftar admin.');
-        hasAnyAdmin = usersSnap.docs.some(d => {
-          const u = d.data();
-          return u.role === 'admin' && u.status === 'approved';
-        });
-      } catch (listErr) {
-        hasAnyAdmin = true;
-      }
-
       profile = {
         email,
         displayName: displayName || email.split('@')[0],
         photoURL: sanitizeHttpUrl(photoURL),
-        authProvider: authProvider || 'google',
-        role: hasAnyAdmin ? 'dev' : 'admin',
-        status: hasAnyAdmin ? 'pending' : 'approved',
+        authProvider: normalizedProvider,
+        role: 'dev',
+        status: 'pending',
         requestedAt: Date.now()
       };
-      if (!hasAnyAdmin) profile.approvedAt = Date.now();
       await setDoc(userRef, profile);
     } else {
       profile = mySnap.data();
       const patch = {};
       const cleanPhoto = sanitizeHttpUrl(photoURL);
       if (cleanPhoto && profile.photoURL !== cleanPhoto) patch.photoURL = cleanPhoto;
-      if (authProvider === 'google' && profile.authProvider !== 'google') patch.authProvider = 'google';
+      if ((normalizedProvider === 'google' || normalizedProvider === 'microsoft') && profile.authProvider !== normalizedProvider) {
+        patch.authProvider = normalizedProvider;
+      }
       if (displayName && !profile.displayName) patch.displayName = displayName;
       if (Object.keys(patch).length > 0) {
         await updateDoc(userRef, patch);
@@ -941,18 +1032,25 @@ async function checkAndRouteUser(email, displayName, isAuto = false, sessionObj 
       }
     }
 
-    currentUserProfile = profile;
-    watchMyUserDoc(email);
-
     if (profile.status === 'approved') {
+      if (currentUserProfile && currentUserProfile.email !== email && dashboardInitialized) {
+        await removeMyPresence();
+        teardownDashboardListeners();
+      }
+      currentUserProfile = profile;
+      watchMyUserDoc(email);
       await enterDashboard();
     } else {
+      await removeMyPresence();
+      teardownDashboardListeners();
+      currentUserProfile = profile;
+      watchMyUserDoc(email);
       renderPendingScreen(profile);
       showScreen('pending');
     }
   } catch (err) {
     console.error('checkAndRouteUser error:', err);
-    showAuthError(mapAuthError(err));
+    showAuthError(mapAuthError(err, getProviderLabel(normalizedProvider)));
     showScreen('auth');
   }
 }
@@ -1014,11 +1112,50 @@ function watchMyUserDoc(email) {
 
 function renderPendingScreen(profileArg) {
   const prof = profileArg || currentUserProfile;
+  const isRejected = prof?.status === 'rejected';
+  const email = prof?.email || '';
+  const displayName = prof?.displayName || (email ? email.split('@')[0] : '-');
+  const provider = prof?.authProvider || currentSession?.authProvider || '';
+  const photoURL = sanitizeHttpUrl(prof?.photoURL || currentSession?.photoURL || '');
+
+  const iconWrap = document.getElementById('pendingIconWrap');
   const badgeEl = document.getElementById('pendingStatusBadge');
   const titleEl = document.getElementById('pendingTitle');
   const msgEl = document.getElementById('pendingMessage');
+  const photoEl = document.getElementById('pendingUserPhoto');
+  const avatarEl = document.getElementById('pendingUserAvatar');
+  const nameEl = document.getElementById('pendingUserName');
+  const providerEl = document.getElementById('pendingProviderBadge');
+  const userEmailEl = document.getElementById('pendingUserEmail');
+  const requestedAtEl = document.getElementById('pendingRequestedAt');
+  const emailNoticeEl = document.getElementById('pendingEmailNotice');
+  const noticeEmailEl = document.getElementById('pendingNoticeEmail');
+  const liveBarEl = document.getElementById('pendingLiveBar');
 
-  if (prof?.status === 'rejected') {
+  if (photoEl && avatarEl) {
+    if (photoURL) {
+      photoEl.src = photoURL;
+      photoEl.classList.remove('hidden');
+      avatarEl.classList.add('hidden');
+    } else {
+      avatarEl.textContent = getInitials(displayName);
+      avatarEl.classList.remove('hidden');
+      photoEl.classList.add('hidden');
+    }
+  }
+  if (nameEl) nameEl.textContent = displayName || '-';
+  if (providerEl) providerEl.innerHTML = getProviderBadgeHtml(provider, false);
+  if (userEmailEl) userEmailEl.textContent = email || '-';
+  if (requestedAtEl) requestedAtEl.textContent = `Diajukan: ${prof?.requestedAt ? formatDateShort(prof.requestedAt) : 'Baru saja'}`;
+  if (noticeEmailEl) noticeEmailEl.textContent = email || '-';
+  if (emailNoticeEl) emailNoticeEl.classList.toggle('hidden', isRejected);
+  if (liveBarEl) liveBarEl.classList.toggle('hidden', isRejected);
+
+  if (isRejected) {
+    if (iconWrap) {
+      iconWrap.className = 'w-16 h-16 mx-auto rounded-2xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60 flex items-center justify-center';
+      iconWrap.innerHTML = '<i id="pendingIcon" data-lucide="triangle-alert" class="w-8 h-8"></i>';
+    }
     if (badgeEl) {
       badgeEl.textContent = '⛔ Status: Access Declined';
       badgeEl.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300';
@@ -1026,21 +1163,67 @@ function renderPendingScreen(profileArg) {
     if (titleEl) titleEl.textContent = 'Permintaan Akses Ditolak';
     if (msgEl) msgEl.textContent = 'Email kamu belum diizinkan mengakses dashboard ini. Hubungi PM Jonathan Kurnia jika ini adalah kekeliruan.';
   } else {
+    if (iconWrap) {
+      iconWrap.className = 'w-16 h-16 mx-auto rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60 flex items-center justify-center';
+      iconWrap.innerHTML = '<i id="pendingIcon" data-lucide="clock" class="w-8 h-8 animate-pulse"></i>';
+    }
     if (badgeEl) {
       badgeEl.textContent = '⏳ Status: Pending Approval';
       badgeEl.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300';
     }
     if (titleEl) titleEl.textContent = 'Menunggu Approval PM';
     if (msgEl) {
-      msgEl.innerHTML = `Permintaan akses untuk <span id="pendingEmailText" class="font-bold text-slate-800 dark:text-slate-200">${escapeHtml(prof?.email || '')}</span> telah masuk ke antrean <span class="font-semibold text-axis-600 dark:text-axis-400">Jonathan Kurnia</span> dengan role default <span class="font-semibold text-teal-600 dark:text-teal-400">Dev</span>.`;
+      msgEl.innerHTML = `Permintaan akses untuk <span id="pendingEmailText" class="font-bold text-slate-800 dark:text-slate-200">${escapeHtml(email)}</span> telah masuk ke antrean <span class="font-semibold text-axis-600 dark:text-axis-400">Jonathan Kurnia</span> dengan role default <span class="font-semibold text-teal-600 dark:text-teal-400">Dev</span>.`;
     }
   }
   safeCreateIcons();
 }
 
+window.recheckPendingApprovalStatus = async function() {
+  if (!db || !currentUserProfile?.email) return;
+  const btn = document.getElementById('pendingRefreshBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const userRef = docRef('users', currentUserProfile.email.toLowerCase());
+    let snap = null;
+    try {
+      snap = await withTimeout(getDocFromServer(userRef), 8000, 'Timeout memeriksa status approval.');
+    } catch (e) {
+      snap = await getDoc(userRef);
+    }
+    if (!snap || !snap.exists()) {
+      showToast('Akun tidak ditemukan atau akses dicabut oleh Admin.');
+      return;
+    }
+    const data = snap.data();
+    currentUserProfile = { ...(currentUserProfile || {}), ...data };
+    if (data.status === 'approved') {
+      if (!dashboardInitialized) {
+        await enterDashboard();
+      } else {
+        updateHeaderForUser();
+        showScreen('app');
+      }
+      showToast('🎉 Akun kamu sudah disetujui! Membuka dashboard...');
+    } else if (data.status === 'rejected') {
+      renderPendingScreen(currentUserProfile);
+      showToast('Akses untuk akun ini masih ditolak.');
+    } else {
+      renderPendingScreen(currentUserProfile);
+      showToast('Status masih Pending Approval.');
+    }
+  } catch (err) {
+    console.error('recheckPendingApprovalStatus error:', err);
+    showToast('Gagal memeriksa status approval. Coba lagi sebentar.');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
 function stopAdminListeners() {
   if (unsubUsers) { unsubUsers(); unsubUsers = null; }
   if (unsubLogs) { unsubLogs(); unsubLogs = null; }
+  if (unsubEmailSettings) { unsubEmailSettings(); unsubEmailSettings = null; }
 }
 
 function teardownDashboardListeners() {
@@ -1069,6 +1252,7 @@ function teardownDashboardListeners() {
   loginLogs = [];
   activityLogs = [];
   liveVisitors = [];
+  emailNotifSettings = defaultEmailNotifSettings();
   prevPendingCount = null;
   pendingBacklogRerender = false;
   pendingReleaseRerender = false;
@@ -1182,6 +1366,14 @@ function startAdminListeners() {
       .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
     if (activeTab === 'accounts') renderLoginLogs();
   }, (err) => console.error('Logs listener error:', err));
+
+  if (unsubEmailSettings) unsubEmailSettings();
+  unsubEmailSettings = onSnapshot(docRef('admin_settings', 'email_notifications'), (snap) => {
+    emailNotifSettings = snap.exists()
+      ? { ...defaultEmailNotifSettings(), ...snap.data() }
+      : defaultEmailNotifSettings();
+    renderEmailNotifSettingsForm();
+  }, (err) => console.error('Email settings listener error:', err));
 }
 
 function startRealtimeListeners() {
@@ -1314,7 +1506,7 @@ function updateHeaderForUser() {
   const name = currentUserProfile.displayName || currentUserProfile.email.split('@')[0];
   const initials = getInitials(name);
   const photoURL = sanitizeHttpUrl(currentUserProfile.photoURL || currentSession?.photoURL || '');
-  const isGoogle = currentUserProfile.authProvider === 'google' || currentSession?.authProvider === 'google';
+  const activeProvider = currentUserProfile.authProvider || currentSession?.authProvider || '';
 
   const avatarEl = document.getElementById('headerUserAvatar');
   const photoEl = document.getElementById('headerUserPhoto');
@@ -1337,7 +1529,17 @@ function updateHeaderForUser() {
   if (popName) popName.textContent = name;
   if (popEmail) popEmail.textContent = currentUserProfile.email;
   if (popRole) popRole.textContent = `Role: ${getRoleLabel(role)}`;
-  if (verifiedBadge) verifiedBadge.classList.toggle('hidden', !isGoogle);
+  if (verifiedBadge) {
+    if (activeProvider === 'microsoft') {
+      verifiedBadge.textContent = '✓ Outlook SSO';
+      verifiedBadge.className = 'px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 text-[9px] font-extrabold shrink-0';
+    } else if (activeProvider === 'google') {
+      verifiedBadge.textContent = '✓ Google';
+      verifiedBadge.className = 'px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 text-[9px] font-extrabold shrink-0';
+    } else {
+      verifiedBadge.classList.add('hidden');
+    }
+  }
 
   const roleBadge = document.getElementById('roleIndicatorBadge');
   if (roleBadge) {
@@ -1573,20 +1775,27 @@ window.toggleProfilePopover = function(e) {
 // 7. ACCOUNT MANAGEMENT (ADMIN ONLY)
 // =========================================================================
 window.switchAdminTab = function(tab) {
-  const isUsers = tab === 'users';
+  const active = tab === 'logs' ? 'logs' : (tab === 'email' ? 'email' : 'users');
   const uTab = document.getElementById('adminTabUsers');
   const lTab = document.getElementById('adminTabLogs');
+  const eTab = document.getElementById('adminTabEmail');
   const uBtn = document.getElementById('adminTabBtnUsers');
   const lBtn = document.getElementById('adminTabBtnLogs');
-  if (uTab) uTab.classList.toggle('hidden', !isUsers);
-  if (lTab) lTab.classList.toggle('hidden', isUsers);
-  if (uBtn) uBtn.className = isUsers
-    ? 'px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-axis-800 shadow-sm cursor-pointer transition'
-    : 'px-3.5 py-2 rounded-lg text-xs font-bold text-white/85 hover:text-white cursor-pointer transition';
-  if (lBtn) lBtn.className = !isUsers
-    ? 'px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-axis-800 shadow-sm cursor-pointer transition'
-    : 'px-3.5 py-2 rounded-lg text-xs font-bold text-white/85 hover:text-white cursor-pointer transition';
-  if (!isUsers) renderLoginLogs();
+  const eBtn = document.getElementById('adminTabBtnEmail');
+
+  if (uTab) uTab.classList.toggle('hidden', active !== 'users');
+  if (lTab) lTab.classList.toggle('hidden', active !== 'logs');
+  if (eTab) eTab.classList.toggle('hidden', active !== 'email');
+
+  const activeCls = 'px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-axis-800 shadow-sm cursor-pointer transition flex items-center gap-1.5';
+  const inactiveCls = 'px-3.5 py-2 rounded-lg text-xs font-bold text-white/85 hover:text-white cursor-pointer transition flex items-center gap-1.5';
+  if (uBtn) uBtn.className = active === 'users' ? activeCls : inactiveCls;
+  if (lBtn) lBtn.className = active === 'logs' ? activeCls : inactiveCls;
+  if (eBtn) eBtn.className = active === 'email' ? activeCls : inactiveCls;
+
+  if (active === 'logs') renderLoginLogs();
+  if (active === 'email') renderEmailNotifSettingsForm();
+  safeCreateIcons();
 };
 
 window.updateAdminBadgesAndLists = function() {
@@ -1635,7 +1844,7 @@ window.updateAdminBadgesAndLists = function() {
             <div>
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-xs font-bold text-slate-900 dark:text-white">${escapeHtml(labelName)}</span>
-                ${u.authProvider === 'google' ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">✓ Gmail Verified</span>' : ''}
+                ${getProviderBadgeHtml(u.authProvider, true)}
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300">Default: Dev</span>
               </div>
               <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(u.email)}</div>
@@ -1676,6 +1885,11 @@ window.updateAdminBadgesAndLists = function() {
           : uRole === 'ao'
           ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300 border-blue-200 dark:border-blue-800'
           : 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300 border-teal-200 dark:border-teal-800';
+        const emailBadge = u.approvalEmailStatus === 'sent'
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300" title="${u.approvalEmailSentAt ? `Terkirim ${formatDateShort(u.approvalEmailSentAt)}` : 'Notifikasi terkirim'}">✉️ Notif Terkirim</span>`
+          : u.approvalEmailStatus === 'failed'
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" title="${escapeAttr(u.approvalEmailError || 'Gagal mengirim email notifikasi')}">⚠️ Notif Gagal</span>`
+          : '';
         return `
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition">
             <div class="flex items-center gap-3">
@@ -1684,8 +1898,9 @@ window.updateAdminBadgesAndLists = function() {
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">${escapeHtml(labelName)}</span>
                   ${isSelf ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-axis-600 text-white">You</span>' : ''}
-                  ${u.authProvider === 'google' ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">✓ Gmail</span>' : ''}
+                  ${getProviderBadgeHtml(u.authProvider, false)}
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${roleBadgeStyle}">${getRoleLabel(uRole)}</span>
+                  ${emailBadge}
                 </div>
                 <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(u.email)}</div>
                 <div class="text-[10px] text-slate-400 mt-1">
@@ -1704,6 +1919,7 @@ window.updateAdminBadgesAndLists = function() {
                 </select>
               </div>
               ${!isSelf ? `
+                <button data-admin-action="resend-email" data-email="${escapeAttr(u.email)}" class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-axis-50 hover:bg-axis-100 text-axis-700 dark:bg-axis-950/50 dark:text-axis-300 border border-axis-200 dark:border-axis-800 cursor-pointer" title="Kirim / kirim ulang notifikasi email persetujuan">Kirim Notif</button>
                 <button data-admin-action="relogin" data-email="${escapeAttr(u.email)}" class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800 cursor-pointer" title="Paksa login ulang">Force Re-login</button>
                 <button data-admin-action="reject" data-email="${escapeAttr(u.email)}" class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400 border border-rose-200 dark:border-rose-800 cursor-pointer">Revoke</button>
               ` : ''}
@@ -1724,7 +1940,10 @@ window.updateAdminBadgesAndLists = function() {
       return `
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition">
           <div>
-            <div class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">${escapeHtml(labelName)}</div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">${escapeHtml(labelName)}</span>
+              ${getProviderBadgeHtml(u.authProvider, false)}
+            </div>
             <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(u.email)}</div>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
@@ -1735,6 +1954,307 @@ window.updateAdminBadgesAndLists = function() {
     }).join('');
   }
   safeCreateIcons();
+};
+
+window.toggleEmailNotifModeFields = function() {
+  const mode = document.getElementById('emailNotifMode')?.value || 'emailjs';
+  const ejsWrap = document.getElementById('emailjsConfigFields');
+  const whWrap = document.getElementById('webhookConfigFields');
+  if (ejsWrap) ejsWrap.classList.toggle('hidden', mode !== 'emailjs');
+  if (whWrap) whWrap.classList.toggle('hidden', mode !== 'webhook');
+};
+
+function renderEmailNotifStatusBanner(cfg) {
+  const banner = document.getElementById('emailNotifStatusBanner');
+  if (!banner) return;
+  const active = Boolean(cfg?.enabled && cfg?.mode && cfg.mode !== 'disabled');
+  if (active) {
+    const modeName = cfg.mode === 'emailjs' ? 'EmailJS API' : 'HTTPS Webhook (Power Automate / Google Apps Script)';
+    banner.className = 'p-4 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/80 dark:bg-emerald-950/30 flex items-start gap-3';
+    banner.innerHTML = `
+      <i data-lucide="circle-check" class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5"></i>
+      <div>
+        <div class="font-bold text-emerald-900 dark:text-emerald-200">Notifikasi Email Otomatis Aktif (${escapeHtml(modeName)})</div>
+        <p class="text-[11px] text-emerald-700 dark:text-emerald-300 mt-0.5 leading-relaxed">Setiap user baru yang disetujui Admin otomatis dikirimi email pemberitahuan ke alamat login mereka.</p>
+      </div>`;
+  } else {
+    banner.className = 'p-4 rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/80 dark:bg-amber-950/30 flex items-start gap-3';
+    banner.innerHTML = `
+      <i data-lucide="info" class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"></i>
+      <div>
+        <div class="font-bold text-amber-900 dark:text-amber-200">Notifikasi Email Otomatis Belum Aktif</div>
+        <p class="text-[11px] text-amber-700 dark:text-amber-300 mt-0.5 leading-relaxed">Pilih mode <strong>EmailJS</strong> (gratis 200 email/bln) atau <strong>Webhook</strong> (Microsoft Power Automate / Google Apps Script) di bawah agar user menerima email saat disetujui Admin.</p>
+      </div>`;
+  }
+  safeCreateIcons();
+}
+
+function renderEmailNotifSettingsForm() {
+  const cfg = { ...defaultEmailNotifSettings(), ...(emailNotifSettings || {}) };
+  const enabledEl = document.getElementById('emailNotifEnabled');
+  const modeEl = document.getElementById('emailNotifMode');
+  const ejsServiceEl = document.getElementById('emailjsServiceId');
+  const ejsTemplateEl = document.getElementById('emailjsTemplateId');
+  const ejsKeyEl = document.getElementById('emailjsPublicKey');
+  const whUrlEl = document.getElementById('webhookUrl');
+  const whSecretEl = document.getElementById('webhookSecret');
+  const dashUrlEl = document.getElementById('emailDashboardUrl');
+  const senderEl = document.getElementById('emailSenderName');
+  const subjEl = document.getElementById('emailCustomSubject');
+
+  if (enabledEl) enabledEl.checked = Boolean(cfg.enabled);
+  if (modeEl) modeEl.value = cfg.mode || 'emailjs';
+  if (ejsServiceEl) ejsServiceEl.value = cfg.emailjsServiceId || '';
+  if (ejsTemplateEl) ejsTemplateEl.value = cfg.emailjsTemplateId || '';
+  if (ejsKeyEl) ejsKeyEl.value = cfg.emailjsPublicKey || '';
+  if (whUrlEl) whUrlEl.value = cfg.webhookUrl || '';
+  if (whSecretEl) whSecretEl.value = cfg.webhookSecret || '';
+  if (dashUrlEl) dashUrlEl.value = cfg.dashboardUrl || getDefaultDashboardUrl();
+  if (senderEl) senderEl.value = cfg.senderName || 'AXISNET Sprint Dashboard';
+  if (subjEl) subjEl.value = cfg.customSubject || '[AXISNET Dashboard] Akses Dashboard Kamu Sudah Disetujui!';
+
+  toggleEmailNotifModeFields();
+  renderEmailNotifStatusBanner(cfg);
+}
+
+function readEmailNotifFormValues() {
+  const defaults = defaultEmailNotifSettings();
+  return {
+    enabled: Boolean(document.getElementById('emailNotifEnabled')?.checked),
+    mode: document.getElementById('emailNotifMode')?.value || 'emailjs',
+    emailjsServiceId: (document.getElementById('emailjsServiceId')?.value || '').trim(),
+    emailjsTemplateId: (document.getElementById('emailjsTemplateId')?.value || '').trim(),
+    emailjsPublicKey: (document.getElementById('emailjsPublicKey')?.value || '').trim(),
+    webhookUrl: (document.getElementById('webhookUrl')?.value || '').trim(),
+    webhookSecret: (document.getElementById('webhookSecret')?.value || '').trim(),
+    dashboardUrl: (document.getElementById('emailDashboardUrl')?.value || '').trim() || defaults.dashboardUrl,
+    senderName: (document.getElementById('emailSenderName')?.value || '').trim() || defaults.senderName,
+    customSubject: (document.getElementById('emailCustomSubject')?.value || '').trim() || defaults.customSubject
+  };
+}
+
+function validateEmailNotifConfig(cfg, requireActiveFields = true) {
+  if (!requireActiveFields && (!cfg.enabled || cfg.mode === 'disabled')) return null;
+  if (cfg.mode === 'emailjs') {
+    if (!cfg.emailjsServiceId || !cfg.emailjsTemplateId || !cfg.emailjsPublicKey) {
+      return 'Lengkapi Service ID, Template ID, dan Public Key EmailJS terlebih dahulu.';
+    }
+  } else if (cfg.mode === 'webhook') {
+    if (!cfg.webhookUrl || !/^https:\/\/.+/i.test(cfg.webhookUrl)) {
+      return 'Webhook URL wajib diawali https:// (mendukung Power Automate & Google Apps Script).';
+    }
+  } else if (requireActiveFields) {
+    return 'Pilih metode pengiriman EmailJS atau Webhook terlebih dahulu.';
+  }
+  if (cfg.dashboardUrl && !/^https?:\/\/.+/i.test(cfg.dashboardUrl)) {
+    return 'Dashboard Link harus berupa URL valid (http:// atau https://).';
+  }
+  return null;
+}
+
+window.saveEmailNotificationSettings = async function(e) {
+  e?.preventDefault?.();
+  if (!isAdmin() || !db) return;
+  const formCfg = readEmailNotifFormValues();
+  if (formCfg.enabled && formCfg.mode !== 'disabled') {
+    const errMsg = validateEmailNotifConfig(formCfg, true);
+    if (errMsg) {
+      showToast(errMsg);
+      return;
+    }
+  } else if (formCfg.webhookUrl && !/^https:\/\/.+/i.test(formCfg.webhookUrl)) {
+    showToast('Webhook URL harus diawali https://.');
+    return;
+  }
+
+  indicateSaving('Menyimpan Pengaturan Email...');
+  try {
+    const payload = {
+      ...formCfg,
+      updatedAt: Date.now(),
+      updatedBy: currentUserProfile.email
+    };
+    await setDoc(docRef('admin_settings', 'email_notifications'), payload);
+    emailNotifSettings = payload;
+    renderEmailNotifStatusBanner(emailNotifSettings);
+    indicateSaved();
+    showToast('Pengaturan notifikasi email tersimpan.');
+  } catch (err) {
+    console.error('saveEmailNotificationSettings error:', err);
+    indicateSaveError(err);
+  }
+};
+
+window.copyAppsScriptSnippet = async function() {
+  const pre = document.getElementById('appsScriptSnippet');
+  const txt = pre?.textContent || '';
+  if (!txt) return;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(txt);
+      showToast('Snippet Google Apps Script disalin ke clipboard.');
+      return;
+    }
+  } catch (e) {}
+  showToast('Salin snippet secara manual dari kotak kode di bawah.');
+};
+
+function buildApprovalEmailParams(targetUser, role, cfg, isTest = false) {
+  const cleanRole = normalizeRole(role);
+  const roleLabel = getRoleLabel(cleanRole);
+  const email = String(targetUser?.email || '').toLowerCase();
+  const name = targetUser?.displayName || (email ? email.split('@')[0] : 'Team');
+  const approvedBy = currentUserProfile?.displayName || currentUserProfile?.email || 'Admin (PM)';
+  const dashUrl = cfg.dashboardUrl || getDefaultDashboardUrl();
+  const senderName = cfg.senderName || 'AXISNET Sprint Dashboard';
+  const baseSubject = cfg.customSubject || '[AXISNET Dashboard] Akses Dashboard Kamu Sudah Disetujui!';
+  const subject = isTest ? `[TEST] ${baseSubject}` : baseSubject;
+  const message =
+    `Halo ${name},\n\n` +
+    `${isTest ? '[INI EMAIL UJI COBA] ' : ''}Akses akun kamu (${email}) ke AXISNET Sprint & Release Management Dashboard telah disetujui oleh ${approvedBy}.\n\n` +
+    `Role kamu: ${roleLabel}\n` +
+    `Buka dashboard: ${dashUrl}\n\n` +
+    `Silakan login menggunakan Google atau Microsoft / Outlook SSO yang sama.\n\n` +
+    `Salam,\n${senderName}`;
+
+  return {
+    to_email: email,
+    to_name: name,
+    role: roleLabel,
+    approved_by: approvedBy,
+    dashboard_url: dashUrl,
+    sender_name: senderName,
+    app_name: 'AXISNET Sprint Dashboard',
+    subject,
+    message
+  };
+}
+
+async function sendApprovalEmailNotification(targetUser, role, options = {}) {
+  const cfg = { ...defaultEmailNotifSettings(), ...(options.overrideConfig || emailNotifSettings || {}) };
+  if (!cfg.enabled || cfg.mode === 'disabled') {
+    return { status: 'skipped', reason: 'not_configured' };
+  }
+  const validationError = validateEmailNotifConfig(cfg, true);
+  if (validationError) {
+    return { status: 'failed', error: validationError };
+  }
+
+  const params = buildApprovalEmailParams(targetUser, role, cfg, Boolean(options.isTest));
+  try {
+    if (cfg.mode === 'emailjs') {
+      const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          service_id: cfg.emailjsServiceId,
+          template_id: cfg.emailjsTemplateId,
+          user_id: cfg.emailjsPublicKey,
+          template_params: params
+        })
+      });
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        throw new Error(`EmailJS HTTP ${res.status}${errBody ? `: ${errBody}` : ''}`);
+      }
+      return { status: 'sent' };
+    }
+
+    if (cfg.mode === 'webhook') {
+      const isAppsScript = /^https:\/\/script\.google\.com\//i.test(cfg.webhookUrl);
+      const headers = isAppsScript
+        ? { 'Content-Type': 'text/plain;charset=utf-8' }
+        : { 'Content-Type': 'application/json' };
+      const res = await fetch(cfg.webhookUrl, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          secret: cfg.webhookSecret || '',
+          event: options.isTest ? 'TEST_NOTIFICATION' : 'USER_APPROVED',
+          timestamp: Date.now(),
+          ...params
+        })
+      });
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        throw new Error(`Webhook HTTP ${res.status}${errBody ? `: ${errBody}` : ''}`);
+      }
+      return { status: 'sent' };
+    }
+
+    return { status: 'skipped', reason: 'unsupported_mode' };
+  } catch (err) {
+    console.error('sendApprovalEmailNotification error:', err);
+    return {
+      status: 'failed',
+      error: String(err?.message || err || 'Gagal mengirim email').slice(0, 280)
+    };
+  }
+}
+
+window.testEmailNotificationSettings = async function() {
+  if (!isAdmin() || !currentUserProfile?.email) return;
+  const formCfg = { ...readEmailNotifFormValues(), enabled: true };
+  const errMsg = validateEmailNotifConfig(formCfg, true);
+  if (errMsg) {
+    showToast(errMsg);
+    return;
+  }
+  const btn = document.getElementById('testEmailSettingsBtn');
+  if (btn) btn.disabled = true;
+  indicateSaving('Mengirim Test Email...');
+  try {
+    const res = await sendApprovalEmailNotification(currentUserProfile, getUserRole(), {
+      overrideConfig: formCfg,
+      isTest: true
+    });
+    if (res.status === 'sent') {
+      indicateSaved();
+      showToast(`✅ Test email berhasil dikirim ke ${currentUserProfile.email}`);
+    } else {
+      indicateSaveError(new Error(res.error || 'Gagal mengirim test email'));
+      showToast(`Gagal mengirim test email: ${res.error || 'cek konfigurasi'}`);
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
+window.resendApprovalEmail = async function(email) {
+  if (!isAdmin() || !db || !email) return;
+  const targetUser = allUsers.find(u => u.email === email) || { email, displayName: email.split('@')[0], role: 'dev' };
+  const role = normalizeRole(targetUser.role);
+  const active = Boolean(emailNotifSettings?.enabled && emailNotifSettings?.mode !== 'disabled');
+
+  if (!active) {
+    const params = buildApprovalEmailParams(targetUser, role, defaultEmailNotifSettings(), false);
+    const mailtoUrl = `mailto:${encodeURIComponent(params.to_email)}?subject=${encodeURIComponent(params.subject)}&body=${encodeURIComponent(params.message)}`;
+    try {
+      const opened = window.open(mailtoUrl, '_blank');
+      if (!opened) window.location.href = mailtoUrl;
+    } catch (e) {}
+    showToast('Email otomatis belum aktif — membuka mailto manual. Atur auto-send di tab Notifikasi Email.');
+    return;
+  }
+
+  indicateSaving('Mengirim Notifikasi Email...');
+  const mailRes = await sendApprovalEmailNotification(targetUser, role);
+  try {
+    await updateDoc(docRef('users', email), {
+      approvalEmailStatus: mailRes.status,
+      approvalEmailSentAt: Date.now(),
+      approvalEmailError: mailRes.status === 'failed' ? (mailRes.error || 'Gagal mengirim email') : ''
+    });
+  } catch (e) {
+    console.error('Failed to record email status:', e);
+  }
+  if (mailRes.status === 'sent') {
+    indicateSaved();
+    showToast(`✉️ Email notifikasi approval terkirim ke ${email}`);
+  } else {
+    indicateSaveError(new Error(mailRes.error || 'Gagal mengirim email'));
+    showToast(`⚠️ Gagal mengirim email ke ${email}: ${mailRes.error || 'Cek pengaturan email'}`);
+  }
 };
 
 window.renderLoginLogs = function() {
@@ -1785,18 +2305,18 @@ window.handlePreApproveEmail = async function(e) {
   if (!isAdmin() || !db) return;
   const input = document.getElementById('inviteEmailInput');
   const roleSelect = document.getElementById('inviteRoleSelect');
+  const sendEmailCheck = document.getElementById('inviteSendEmailCheck');
   const email = (input?.value || '').trim().toLowerCase();
   const role = normalizeRole(roleSelect?.value || 'dev');
   if (!email || !/^\S+@\S+\.\S+$/.test(email)) {
-    showToast('Masukkan alamat email Google yang valid.');
+    showToast('Masukkan alamat email yang valid.');
     return;
   }
 
   indicateSaving('Pre-approving Email...');
   try {
     const existing = allUsers.find(u => u.email === email);
-    await setDoc(docRef('users', email), {
-      ...(existing || {}),
+    const payload = {
       email,
       displayName: existing?.displayName || '',
       status: 'approved',
@@ -1804,12 +2324,38 @@ window.handlePreApproveEmail = async function(e) {
       requestedAt: existing?.requestedAt || Date.now(),
       approvedAt: Date.now(),
       approvedBy: currentUserProfile.email
-    }, { merge: true });
+    };
+    if (existing?.authProvider === 'google' || existing?.authProvider === 'microsoft') {
+      payload.authProvider = existing.authProvider;
+    }
+    if (existing?.photoURL) {
+      const cleanPhoto = sanitizeHttpUrl(existing.photoURL);
+      if (cleanPhoto) payload.photoURL = cleanPhoto;
+    }
+
+    await setDoc(docRef('users', email), payload, { merge: true });
+
+    let emailMsg = '';
+    if (sendEmailCheck?.checked && emailNotifSettings?.enabled && emailNotifSettings?.mode !== 'disabled') {
+      const mailRes = await sendApprovalEmailNotification({ email, displayName: payload.displayName || email.split('@')[0] }, role);
+      if (mailRes.status === 'sent' || mailRes.status === 'failed') {
+        try {
+          await updateDoc(docRef('users', email), {
+            approvalEmailStatus: mailRes.status,
+            approvalEmailSentAt: Date.now(),
+            approvalEmailError: mailRes.status === 'failed' ? (mailRes.error || 'Gagal mengirim email') : ''
+          });
+        } catch (err) {}
+      }
+      emailMsg = mailRes.status === 'sent'
+        ? ' • Email notif terkirim'
+        : (mailRes.status === 'failed' ? ' • Email notif gagal' : '');
+    }
 
     if (input) input.value = '';
     if (roleSelect) roleSelect.value = 'dev';
     indicateSaved();
-    showToast(`Pre-approved ${email} sebagai ${getRoleLabel(role)}`);
+    showToast(`Pre-approved ${email} sebagai ${getRoleLabel(role)}${emailMsg}`);
   } catch (err) {
     console.error('handlePreApproveEmail error:', err);
     indicateSaveError(err);
@@ -1827,8 +2373,30 @@ window.approveUserWithRole = async function(email, role = 'dev') {
       approvedAt: Date.now(),
       approvedBy: currentUserProfile.email
     });
+
+    const targetUser = allUsers.find(u => u.email === email) || { email, displayName: email.split('@')[0] };
+    const mailRes = await sendApprovalEmailNotification(targetUser, cleanRole);
+
+    if (mailRes.status === 'sent' || mailRes.status === 'failed') {
+      try {
+        await updateDoc(docRef('users', email), {
+          approvalEmailStatus: mailRes.status,
+          approvalEmailSentAt: Date.now(),
+          approvalEmailError: mailRes.status === 'failed' ? (mailRes.error || 'Gagal mengirim email') : ''
+        });
+      } catch (statusErr) {
+        console.error('Failed to store approvalEmailStatus:', statusErr);
+      }
+    }
+
     indicateSaved();
-    showToast(`Approved ${email} sebagai ${getRoleLabel(cleanRole)}`);
+    if (mailRes.status === 'sent') {
+      showToast(`Approved ${email} sebagai ${getRoleLabel(cleanRole)} • Email notifikasi terkirim`);
+    } else if (mailRes.status === 'failed') {
+      showToast(`Approved ${email} sebagai ${getRoleLabel(cleanRole)} • Email notif gagal: ${mailRes.error}`);
+    } else {
+      showToast(`Approved ${email} sebagai ${getRoleLabel(cleanRole)}`);
+    }
   } catch (err) {
     console.error('approveUserWithRole error:', err);
     indicateSaveError(err);
@@ -5098,6 +5666,7 @@ document.addEventListener('click', (e) => {
   if (adminAct === 'approve') approveUserWithRole(email, target.getAttribute('data-role') || 'dev');
   else if (adminAct === 'reject') rejectUser(email);
   else if (adminAct === 'relogin') forceUserRelogin(email);
+  else if (adminAct === 'resend-email') resendApprovalEmail(email);
 
   if (target.getAttribute('data-sprint-action') === 'activate') {
     setActiveSprint(target.getAttribute('data-id'));

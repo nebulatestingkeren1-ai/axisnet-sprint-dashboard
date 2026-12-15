@@ -56,11 +56,43 @@ npm run deploy:firebase
 
 ---
 
-## 3. Deploy Firestore Security Rules & Bootstrap Admin Pertama
+## 3. Setup Login Microsoft / Outlook / Office 365 SSO (1 Kali)
+
+Dashboard mendukung login menggunakan **Google (Gmail)** maupun **Microsoft / Outlook / Office 365 SSO**. Agar tombol **Continue with Microsoft / Outlook SSO** aktif:
+
+1. Buka [Azure Portal → Microsoft Entra ID → App registrations → New registration](https://portal.azure.com/#view/Microsoft_AAD_IAM/ActiveDirectoryMenuBlade/RegisteredApps).
+2. Isi nama aplikasi (mis. `AXISNET Sprint Dashboard`), lalu pilih **Supported account types**:
+   - **Accounts in any organizational directory (Any Microsoft Entra ID tenant - Multitenant) and personal Microsoft accounts (e.g. Skype, Xbox)** (agar mendukung akun Outlook personal maupun email kantor Microsoft 365).
+3. Pada **Redirect URI**, pilih platform **Web**, lalu masukkan URL handler Firebase Auth:
+   ```text
+   https://axisnet-sprint-dashboard.firebaseapp.com/__/auth/handler
+   ```
+4. Setelah dibuat, catat **Application (client) ID**, lalu buka **Certificates & secrets → New client secret** dan salin **Value** secret-nya.
+5. Buka **Firebase Console → project `axisnet-sprint-dashboard` → Authentication → Sign-in method → Add new provider → Microsoft**:
+   - Aktifkan toggle **Enable**.
+   - Masukkan **Application ID** dan **Application secret** dari Azure Portal, lalu klik **Save**.
+6. *(Opsional)* Jika ingin membatasi login hanya untuk 1 tenant Azure AD perusahaan, isi `MANUAL_SSO_CONFIG.microsoftTenant` di `public/app.js` dengan **Directory (tenant) ID** perusahaan.
+
+---
+
+## 4. Alur Waiting Approval & Notifikasi Email (Gratis / Firebase Spark Plan)
+
+1. Setiap user baru yang login via **Google** atau **Microsoft / Outlook SSO** (selama belum di-approve atau di-pre-approve) otomatis masuk ke halaman **Waiting Approval (`Menunggu Approval PM`)** dengan status `pending` dan role default `dev`.
+2. User dapat memantau status secara real-time atau menekan tombol **Cek Status Sekarang**, sedangkan Admin menerima notifikasi antrean di **Account Mgmt**.
+3. Untuk mengirim **email notifikasi otomatis** saat user disetujui tanpa perlu upgrade ke Firebase Blaze Plan:
+   - Buka menu **Account Mgmt → Notifikasi Email** (khusus Admin).
+   - Pilih salah satu metode gratis berikut lalu simpan:
+     - **EmailJS** *(gratis 200 email/bulan, cocok untuk Outlook & Gmail)*: isi `Service ID`, `Template ID`, dan `Public Key` dengan variabel `{{to_email}}`, `{{to_name}}`, `{{role}}`, `{{approved_by}}`, `{{dashboard_url}}`, `{{subject}}`, `{{message}}`.
+     - **HTTPS Webhook** *(Microsoft Power Automate Outlook / Google Apps Script)*: tempel URL `https://...` webhook (di panel **Notifikasi Email** juga tersedia snippet Google Apps Script yang tinggal copy-paste & deploy sebagai Web App).
+   - Klik **Kirim Test Email ke Email Saya** untuk verifikasi, lalu aktifkan checkbox pengiriman otomatis dan simpan.
+
+---
+
+## 5. Deploy Firestore Security Rules & Bootstrap Admin Pertama
 
 ### Deploy Rules ke Firebase
 
-Jalankan dari root repo (butuh akses CLI `firebase login` atau `FIREBASE_TOKEN` / `GOOGLE_APPLICATION_CREDENTIALS`):
+Setiap ada pembaruan di `firestore.rules` (termasuk dukungan Microsoft SSO, field tracking email approval, dan koleksi `admin_settings`), jalankan dari root repo:
 
 ```bash
 npm run deploy:rules
@@ -68,14 +100,14 @@ npm run deploy:rules
 
 ### Bootstrap Dokumen Admin Pertama (1 Kali)
 
-`firestore.rules` menerapkan prinsip *least-privilege*: daftar user tidak bisa dibaca publik dan user baru yang mendaftar lewat Google otomatis berstatus `pending`. Untuk menunjuk Admin pertama:
+`firestore.rules` menerapkan prinsip *least-privilege*: daftar user tidak bisa dibaca publik dan user baru yang mendaftar lewat Google maupun Microsoft / Outlook otomatis berstatus `pending`. Untuk menunjuk Admin pertama:
 
 1. Buka **Firebase Console → Firestore Database → Data**.
 2. Buat dokumen pada path berikut (gunakan huruf kecil semua untuk email):
    ```text
    artifacts/axisnet-dashboard/public/data/users/<email-admin-lowercase>
    ```
-   Contoh ID dokumen: `nama.admin@gmail.com`
+   Contoh ID dokumen: `nama.admin@gmail.com` atau `nama.admin@outlook.com`
 3. Isi field minimal berikut:
    ```json
    {
@@ -84,11 +116,11 @@ npm run deploy:rules
      "status": "approved"
    }
    ```
-4. Setelah login dengan akun Google tersebut, Admin dapat menyetujui user baru, menetapkan role (`admin`, `ao`, `dev`), atau melakukan *pre-approve* email langsung dari menu **Admin** di dashboard.
+4. Setelah login dengan akun tersebut, Admin dapat menyetujui user baru, menetapkan role (`admin`, `ao`, `dev`), mengatur notifikasi email otomatis, atau melakukan *pre-approve* email langsung dari menu **Account Mgmt** di dashboard.
 
 ---
 
-## 4. Pengembangan Lokal
+## 6. Pengembangan Lokal
 
 ```bash
 # Jalankan static server lokal di http://localhost:4173

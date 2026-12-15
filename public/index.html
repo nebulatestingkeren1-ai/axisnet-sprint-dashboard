@@ -74,18 +74,18 @@
           </div>
         </div>
         <p class="mt-4 text-xs text-axis-100/90 leading-relaxed">
-          Masuk atau daftar hanya menggunakan <strong>Akun Google (Gmail)</strong>
+          Masuk atau daftar menggunakan <strong>Akun Google (Gmail)</strong> atau <strong>Microsoft / Outlook SSO</strong>
         </p>
       </div>
 
-      <div class="p-6 sm:p-8 space-y-5">
+      <div class="p-6 sm:p-8 space-y-4">
         <!-- Session Expiry / Re-login Alert Banner -->
         <div id="authSessionAlert" class="hidden p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 font-medium flex items-start gap-2.5">
           <i data-lucide="clock-alert" class="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400"></i>
           <span id="authSessionAlertText"></span>
         </div>
 
-        <!-- Exclusive Google (Gmail) OAuth Sign-In / Register -->
+        <!-- Google (Gmail) OAuth Sign-In / Register -->
         <button id="googleAuthBtn" type="button" onclick="handleGoogleAuth()" class="w-full py-3.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-slate-800 dark:text-white border-2 border-slate-200 dark:border-slate-700 hover:border-axis-400 dark:hover:border-axis-500 shadow-sm transition cursor-pointer flex items-center justify-center gap-2.5">
           <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24">
             <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
@@ -96,11 +96,22 @@
           <span>Continue with Google (Gmail)</span>
         </button>
 
+        <!-- Microsoft / Outlook / Office 365 SSO Sign-In / Register -->
+        <button id="microsoftAuthBtn" type="button" onclick="handleMicrosoftAuth()" class="w-full py-3.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-slate-800 dark:text-white border-2 border-slate-200 dark:border-slate-700 hover:border-sky-400 dark:hover:border-sky-500 shadow-sm transition cursor-pointer flex items-center justify-center gap-2.5">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 21 21" aria-hidden="true">
+            <rect x="1" y="1" width="9" height="9" fill="#F25022"/>
+            <rect x="11" y="1" width="9" height="9" fill="#7FBA00"/>
+            <rect x="1" y="11" width="9" height="9" fill="#00A4EF"/>
+            <rect x="11" y="11" width="9" height="9" fill="#FFB900"/>
+          </svg>
+          <span>Continue with Microsoft / Outlook SSO</span>
+        </button>
+
         <div id="authErrorBox" class="hidden p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 font-medium leading-relaxed"></div>
 
         <div class="px-3.5 py-2.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-800/50 flex items-center justify-center gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-300">
           <i data-lucide="shield-check" class="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400"></i>
-          <span>Google Verified Only</span>
+          <span>Google &amp; Microsoft SSO • Admin Approval Required</span>
         </div>
       </div>
     </div>
@@ -108,9 +119,9 @@
 
   <!-- ==================== 3. WAITING FOR APPROVAL SCREEN ==================== -->
   <div id="screen-pending" class="hidden min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-50 via-amber-50/30 to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
-    <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-8 text-center space-y-5">
-      <div class="w-16 h-16 mx-auto rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60 flex items-center justify-center">
-        <i data-lucide="clock" class="w-8 h-8 animate-pulse"></i>
+    <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 sm:p-8 text-center space-y-5">
+      <div id="pendingIconWrap" class="w-16 h-16 mx-auto rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60 flex items-center justify-center">
+        <i id="pendingIcon" data-lucide="clock" class="w-8 h-8 animate-pulse"></i>
       </div>
       <div>
         <span id="pendingStatusBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
@@ -121,13 +132,44 @@
           Permintaan akses untuk <span id="pendingEmailText" class="font-bold text-slate-800 dark:text-slate-200"></span> telah masuk ke antrean <span class="font-semibold text-axis-600 dark:text-axis-400">Jonathan Kurnia</span> dengan role default <span class="font-semibold text-teal-600 dark:text-teal-400">Dev</span>.
         </p>
       </div>
-      <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-500 dark:text-slate-400 flex items-center justify-center gap-2">
+
+      <!-- Account Summary Card -->
+      <div id="pendingAccountCard" class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/80 flex items-center gap-3 text-left">
+        <img id="pendingUserPhoto" src="" alt="" class="hidden w-10 h-10 rounded-xl object-cover shrink-0" />
+        <div id="pendingUserAvatar" class="w-10 h-10 rounded-xl bg-axis-600 text-white text-sm font-bold flex items-center justify-center shrink-0">U</div>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span id="pendingUserName" class="text-xs font-bold text-slate-900 dark:text-white truncate">-</span>
+            <span id="pendingProviderBadge" class="inline-flex items-center"></span>
+          </div>
+          <div id="pendingUserEmail" class="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">-</div>
+          <div id="pendingRequestedAt" class="text-[10px] text-slate-400 mt-0.5">Diajukan: -</div>
+        </div>
+      </div>
+
+      <!-- Email Notification Info Notice -->
+      <div id="pendingEmailNotice" class="p-3.5 rounded-2xl bg-axis-50/70 dark:bg-axis-950/30 border border-axis-200/80 dark:border-axis-800/60 text-left flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300">
+        <i data-lucide="mail-check" class="w-4 h-4 shrink-0 mt-0.5 text-axis-600 dark:text-axis-400"></i>
+        <p class="leading-relaxed">
+          Notifikasi persetujuan akan dikirim ke email <strong id="pendingNoticeEmail" class="text-slate-800 dark:text-slate-100">-</strong> setelah Admin menyetujui akunmu, dan halaman ini juga akan terbuka otomatis secara real-time.
+        </p>
+      </div>
+
+      <div id="pendingLiveBar" class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-500 dark:text-slate-400 flex items-center justify-center gap-2">
         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
         <span>Halaman otomatis terbuka setelah Admin menyetujui akunmu...</span>
       </div>
-      <button onclick="handleLogout()" class="w-full py-2.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer">
-        Sign Out &amp; Switch Email
-      </button>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <button id="pendingRefreshBtn" type="button" onclick="recheckPendingApprovalStatus()" class="w-full py-2.5 px-3 rounded-xl text-xs font-bold bg-axis-600 hover:bg-axis-700 text-white shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          <span>Cek Status Sekarang</span>
+        </button>
+        <button type="button" onclick="handleLogout()" class="w-full py-2.5 px-3 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer flex items-center justify-center gap-1.5">
+          <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+          <span>Sign Out &amp; Ganti Akun</span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -772,12 +814,16 @@
               Setujui pendaftaran email baru, atur role <strong class="text-white">AO</strong> &amp; <strong class="text-white">Dev</strong> (default pendaftar baru = <strong class="text-white">Dev</strong>), dan pantau riwayat login.
             </p>
           </div>
-          <div class="inline-flex p-1 rounded-xl bg-white/10 backdrop-blur border border-white/15 self-start lg:self-center">
+          <div class="inline-flex flex-wrap p-1 rounded-xl bg-white/10 backdrop-blur border border-white/15 self-start lg:self-center">
             <button id="adminTabBtnUsers" onclick="switchAdminTab('users')" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-axis-800 shadow-sm cursor-pointer transition">
               Manajemen Akun &amp; Role
             </button>
             <button id="adminTabBtnLogs" onclick="switchAdminTab('logs')" class="px-3.5 py-2 rounded-lg text-xs font-bold text-white/85 hover:text-white cursor-pointer transition">
               Riwayat Login (Logs)
+            </button>
+            <button id="adminTabBtnEmail" onclick="switchAdminTab('email')" class="px-3.5 py-2 rounded-lg text-xs font-bold text-white/85 hover:text-white cursor-pointer transition flex items-center gap-1.5">
+              <i data-lucide="mail-check" class="w-3.5 h-3.5"></i>
+              <span>Notifikasi Email</span>
             </button>
           </div>
         </div>
@@ -857,13 +903,13 @@
             <div class="xl:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
               <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 mb-1">
                 <i data-lucide="mail-plus" class="w-4 h-4 text-axis-600"></i>
-                Pre-Approve / Daftarkan Email Gmail
+                Pre-Approve / Daftarkan Email (Gmail / Outlook)
               </h3>
-              <p class="text-[11px] text-slate-500 mb-4">Email Google (Gmail) yang di-pre-approve bisa langsung masuk tanpa menunggu layar pending.</p>
+              <p class="text-[11px] text-slate-500 mb-4">Email Google (Gmail) atau Microsoft / Outlook yang di-pre-approve bisa langsung masuk tanpa menunggu layar pending.</p>
               <form onsubmit="handlePreApproveEmail(event)" class="space-y-3">
                 <div>
-                  <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Google / Gmail Address</label>
-                  <input id="inviteEmailInput" required type="email" placeholder="teammate@gmail.com" class="w-full px-3.5 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500" />
+                  <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Email Address (Gmail / Outlook / Corporate)</label>
+                  <input id="inviteEmailInput" required type="email" placeholder="teammate@gmail.com / nama@outlook.com" class="w-full px-3.5 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500" />
                 </div>
                 <div>
                   <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Assign Role</label>
@@ -873,6 +919,10 @@
                     <option value="admin">Admin — Full Access &amp; Account Mgmt</option>
                   </select>
                 </div>
+                <label class="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                  <input id="inviteSendEmailCheck" type="checkbox" checked class="w-4 h-4 rounded accent-axis-600 cursor-pointer" />
+                  <span>Kirim email notifikasi persetujuan (jika aktif)</span>
+                </label>
                 <button type="submit" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-axis-600 hover:bg-axis-700 text-white shadow-sm cursor-pointer transition flex items-center justify-center gap-1.5">
                   <i data-lucide="circle-check" class="w-3.5 h-3.5"></i>
                   <span>Pre-Approve &amp; Assign Role</span>
@@ -937,6 +987,150 @@
               </thead>
               <tbody id="loginLogsTableBody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
             </table>
+          </div>
+        </div>
+
+        <div id="adminTabEmail" class="hidden space-y-6 text-xs">
+          <!-- Status Banner -->
+          <div id="emailNotifStatusBanner" class="p-4 rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/80 dark:bg-amber-950/30 flex items-start gap-3">
+            <i data-lucide="info" class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"></i>
+            <div>
+              <div class="font-bold text-amber-900 dark:text-amber-200">Notifikasi Email Otomatis Belum Aktif</div>
+              <p class="text-[11px] text-amber-700 dark:text-amber-300 mt-0.5 leading-relaxed">Pilih mode <strong>EmailJS</strong> (gratis 200 email/bln) atau <strong>Webhook</strong> (Microsoft Power Automate / Google Apps Script) di bawah agar user menerima email saat disetujui Admin.</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <!-- Configuration Form -->
+            <form onsubmit="saveEmailNotificationSettings(event)" class="xl:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 space-y-4">
+              <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <i data-lucide="settings" class="w-4 h-4 text-axis-600"></i>
+                    Konfigurasi Notifikasi Email Approval (Gratis / Spark Plan)
+                  </h3>
+                  <p class="text-[11px] text-slate-500 mt-0.5">Tersimpan aman di Firestore (hanya Admin yang dapat membaca dan mengubah).</p>
+                </div>
+              </div>
+
+              <label class="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 cursor-pointer select-none">
+                <input id="emailNotifEnabled" type="checkbox" class="w-4 h-4 rounded accent-axis-600 cursor-pointer" />
+                <span class="font-semibold text-slate-800 dark:text-slate-100">Aktifkan pengiriman email otomatis saat Admin approve user</span>
+              </label>
+
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Metode Pengiriman Email</label>
+                <select id="emailNotifMode" onchange="toggleEmailNotifModeFields()" class="w-full px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500">
+                  <option value="emailjs">EmailJS (Gratis 200 email/bln — Support Outlook &amp; Gmail)</option>
+                  <option value="webhook">Webhook (Microsoft Power Automate Outlook / Google Apps Script)</option>
+                  <option value="disabled">Nonaktif (Manual / mailto)</option>
+                </select>
+              </div>
+
+              <!-- EmailJS Config Fields -->
+              <div id="emailjsConfigFields" class="p-4 rounded-xl bg-axis-50/40 dark:bg-axis-950/20 border border-axis-200/70 dark:border-axis-800/50 space-y-3">
+                <div class="text-[11px] font-bold text-axis-700 dark:text-axis-300 uppercase tracking-wider">Pengaturan EmailJS API</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Service ID</label>
+                    <input id="emailjsServiceId" type="text" placeholder="service_xxxxxxx" class="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Template ID</label>
+                    <input id="emailjsTemplateId" type="text" placeholder="template_xxxxxxx" class="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500" />
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Public Key</label>
+                  <input id="emailjsPublicKey" type="text" placeholder="xxxxxxxxxxxxxxxx" class="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500" />
+                </div>
+              </div>
+
+              <!-- Webhook Config Fields -->
+              <div id="webhookConfigFields" class="hidden p-4 rounded-xl bg-sky-50/50 dark:bg-sky-950/20 border border-sky-200/70 dark:border-sky-800/50 space-y-3">
+                <div class="text-[11px] font-bold text-sky-700 dark:text-sky-300 uppercase tracking-wider">Pengaturan HTTPS Webhook</div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">HTTPS Webhook URL</label>
+                  <input id="webhookUrl" type="url" placeholder="https://prod-xx.southeastasia.logic.azure.com/... atau https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Optional Secret Token</label>
+                  <input id="webhookSecret" type="password" autocomplete="off" placeholder="Token rahasia opsional dikirim di payload JSON" class="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500" />
+                </div>
+              </div>
+
+              <!-- Common Email Metadata Fields -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Dashboard Link di Email</label>
+                  <input id="emailDashboardUrl" type="url" placeholder="https://nebulatestingkeren1-ai.github.io/axisnet-sprint-dashboard/" class="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Nama Pengirim</label>
+                  <input id="emailSenderName" type="text" value="AXISNET Sprint Dashboard" class="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Subject Email</label>
+                <input id="emailCustomSubject" type="text" value="[AXISNET Dashboard] Akses Dashboard Kamu Sudah Disetujui!" class="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500" />
+              </div>
+
+              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-2">
+                <button id="saveEmailSettingsBtn" type="submit" class="px-4 py-2.5 rounded-xl text-xs font-bold bg-axis-600 hover:bg-axis-700 text-white shadow-sm cursor-pointer transition flex items-center justify-center gap-1.5">
+                  <i data-lucide="circle-check" class="w-3.5 h-3.5"></i>
+                  <span>Simpan Pengaturan</span>
+                </button>
+                <button id="testEmailSettingsBtn" type="button" onclick="testEmailNotificationSettings()" class="px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:hover:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 cursor-pointer transition flex items-center justify-center gap-1.5">
+                  <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                  <span>Kirim Test Email ke Email Saya</span>
+                </button>
+              </div>
+            </form>
+
+            <!-- Compact Setup Guide Card -->
+            <div class="xl:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 space-y-4">
+              <h4 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <i data-lucide="sparkles" class="w-4 h-4 text-axis-600"></i>
+                Panduan Template &amp; Webhook
+              </h4>
+
+              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2">
+                <div class="font-bold text-slate-800 dark:text-slate-100">Variabel Template EmailJS</div>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Gunakan variabel berikut di template EmailJS kamu (To Email = <code class="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700">{{to_email}}</code>):</p>
+                <div class="flex flex-wrap gap-1.5 text-[11px] font-mono">
+                  <span class="px-2 py-0.5 rounded bg-axis-100 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300">{{to_email}}</span>
+                  <span class="px-2 py-0.5 rounded bg-axis-100 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300">{{to_name}}</span>
+                  <span class="px-2 py-0.5 rounded bg-axis-100 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300">{{role}}</span>
+                  <span class="px-2 py-0.5 rounded bg-axis-100 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300">{{approved_by}}</span>
+                  <span class="px-2 py-0.5 rounded bg-axis-100 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300">{{dashboard_url}}</span>
+                  <span class="px-2 py-0.5 rounded bg-axis-100 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300">{{subject}}</span>
+                  <span class="px-2 py-0.5 rounded bg-axis-100 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300">{{message}}</span>
+                </div>
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-slate-800 dark:text-slate-100">Webhook JSON &amp; Google Apps Script</span>
+                  <button type="button" onclick="copyAppsScriptSnippet()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-axis-400 text-slate-700 dark:text-slate-200 cursor-pointer transition">
+                    <i data-lucide="copy" class="w-3 h-3"></i>
+                    <span>Copy Script</span>
+                  </button>
+                </div>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Payload POST berisi <code class="font-mono">secret, to_email, to_name, role, approved_by, dashboard_url, subject, message</code>. Contoh gratis via Google Apps Script (Deploy as Web App, Who has access: Anyone):
+                </p>
+                <pre id="appsScriptSnippet" class="p-3 rounded-xl bg-slate-900 text-slate-100 text-[10px] leading-relaxed overflow-x-auto font-mono">function doPost(e) {
+  var d = JSON.parse(e.postData.contents);
+  // Opsional: if (d.secret !== 'SECRET_KAMU') return ContentService.createTextOutput('Unauthorized');
+  MailApp.sendEmail({
+    to: d.to_email,
+    subject: d.subject,
+    body: d.message
+  });
+  return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+}</pre>
+              </div>
+            </div>
           </div>
         </div>
       </section>

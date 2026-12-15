@@ -16,13 +16,16 @@ rules_version = '2';
 //      - status: string (required, enum: ['pending', 'approved', 'rejected'])
 //      - displayName: string (optional, 0..150 chars)
 //      - photoURL: string (optional, empty or http(s) URL, <= 1000 chars)
-//      - authProvider: string (optional, 'google')
+//      - authProvider: string (optional, enum: ['google', 'microsoft'])
 //      - requestedAt: int (optional, epoch ms >= 0)
 //      - approvedAt: int (optional, epoch ms >= 0)
 //      - approvedBy: string (optional, valid email, <= 150 chars)
 //      - lastLoginAt: int (optional, epoch ms >= 0)
 //      - sessionExpiresAt: int (optional, epoch ms >= 0)
 //      - forceReloginAfter: int (optional, epoch ms >= 0)
+//      - approvalEmailStatus: string (optional, Admin-only, enum: ['sent', 'failed', 'skipped'])
+//      - approvalEmailSentAt: int (optional, Admin-only, epoch ms >= 0)
+//      - approvalEmailError: string (optional, Admin-only, 0..300 chars)
 //
 // 2. Collection: backlog
 //    Document ID: <backlog_id> (e.g., 'b1', 'b_<timestamp>')
@@ -144,6 +147,22 @@ rules_version = '2';
 //       - expiresAt: int | null (optional, epoch ms >= 0 or null)
 //       - deviceInfo: string (required, 1..100 chars)
 //
+// 12. Collection: admin_settings (Admin-Only Integration & Notification Config)
+//     Document ID: 'email_notifications'
+//     Fields:
+//       - enabled: bool (required)
+//       - mode: string (required, enum: ['disabled', 'emailjs', 'webhook'])
+//       - emailjsServiceId: string (optional, 0..120 chars)
+//       - emailjsTemplateId: string (optional, 0..120 chars)
+//       - emailjsPublicKey: string (optional, 0..200 chars)
+//       - webhookUrl: string (optional, empty or https:// URL, <= 1000 chars)
+//       - webhookSecret: string (optional, 0..250 chars)
+//       - dashboardUrl: string (optional, empty or http(s) URL, <= 1000 chars)
+//       - senderName: string (optional, 0..120 chars)
+//       - customSubject: string (optional, 0..200 chars)
+//       - updatedAt: int (optional, epoch ms >= 0)
+//       - updatedBy: string (optional, valid email, <= 150 chars)
+//
 // ============================================================================
 
 service cloud.firestore {
@@ -153,13 +172,18 @@ service cloud.firestore {
     // Global Authentication, Identity & RBAC Helper Functions
     // ------------------------------------------------------------------------
 
-    // Require Google Sign-In with a verified non-empty email address
+    // Require Google Sign-In (verified email) or Microsoft / Outlook SSO
     function isAuthenticated() {
       return request.auth != null
         && request.auth.token.email is string
         && request.auth.token.email.size() > 0
-        && request.auth.token.firebase.sign_in_provider == 'google.com'
-        && (!('email_verified' in request.auth.token) || request.auth.token.email_verified == true);
+        && (
+          (
+            request.auth.token.firebase.sign_in_provider == 'google.com'
+            && (!('email_verified' in request.auth.token) || request.auth.token.email_verified == true)
+          )
+          || request.auth.token.firebase.sign_in_provider == 'microsoft.com'
+        );
     }
 
     function callerEmail() {
@@ -285,7 +309,8 @@ service cloud.firestore {
         && hasOnlyAllowedFields(data, [
           'email', 'displayName', 'photoURL', 'authProvider',
           'role', 'status', 'requestedAt', 'approvedAt', 'approvedBy',
-          'lastLoginAt', 'sessionExpiresAt', 'forceReloginAfter'
+          'lastLoginAt', 'sessionExpiresAt', 'forceReloginAfter',
+          'approvalEmailStatus', 'approvalEmailSentAt', 'approvalEmailError'
         ])
         && hasRequiredFields(data, ['email', 'role', 'status'])
         && data.email == emailDocId
@@ -294,13 +319,16 @@ service cloud.firestore {
         && data.status in ['pending', 'approved', 'rejected']
         && isValidOptionalString(data, 'displayName', 0, 150)
         && isValidOptionalUrl(data, 'photoURL')
-        && (!('authProvider' in data) || data.authProvider == 'google')
+        && (!('authProvider' in data) || data.authProvider in ['google', 'microsoft'])
         && (!('requestedAt' in data) || isValidEpochMs(data.requestedAt))
         && (!('approvedAt' in data) || isValidEpochMs(data.approvedAt))
         && (!('approvedBy' in data) || isValidEmail(data.approvedBy))
         && (!('lastLoginAt' in data) || isValidEpochMs(data.lastLoginAt))
         && (!('sessionExpiresAt' in data) || isValidEpochMs(data.sessionExpiresAt))
-        && (!('forceReloginAfter' in data) || isValidEpochMs(data.forceReloginAfter));
+        && (!('forceReloginAfter' in data) || isValidEpochMs(data.forceReloginAfter))
+        && (!('approvalEmailStatus' in data) || data.approvalEmailStatus in ['sent', 'failed', 'skipped'])
+        && (!('approvalEmailSentAt' in data) || isValidEpochMs(data.approvalEmailSentAt))
+        && isValidOptionalString(data, 'approvalEmailError', 0, 300);
     }
 
     function isValidBacklogItem(data, docId) {
@@ -544,6 +572,29 @@ service cloud.firestore {
         && isValidString(data.deviceInfo, 1, 100);
     }
 
+    function isValidEmailNotificationSettings(data) {
+      return hasOnlyAllowedFields(data, [
+          'enabled', 'mode',
+          'emailjsServiceId', 'emailjsTemplateId', 'emailjsPublicKey',
+          'webhookUrl', 'webhookSecret',
+          'dashboardUrl', 'senderName', 'customSubject',
+          'updatedAt', 'updatedBy'
+        ])
+        && hasRequiredFields(data, ['enabled', 'mode'])
+        && data.enabled is bool
+        && data.mode in ['disabled', 'emailjs', 'webhook']
+        && isValidOptionalString(data, 'emailjsServiceId', 0, 120)
+        && isValidOptionalString(data, 'emailjsTemplateId', 0, 120)
+        && isValidOptionalString(data, 'emailjsPublicKey', 0, 200)
+        && (!('webhookUrl' in data) || data.webhookUrl == '' || (data.webhookUrl is string && data.webhookUrl.size() <= 1000 && data.webhookUrl.matches('^https://.*')))
+        && isValidOptionalString(data, 'webhookSecret', 0, 250)
+        && isValidOptionalUrl(data, 'dashboardUrl')
+        && isValidOptionalString(data, 'senderName', 0, 120)
+        && isValidOptionalString(data, 'customSubject', 0, 200)
+        && (!('updatedAt' in data) || isValidEpochMs(data.updatedAt))
+        && (!('updatedBy' in data) || isValidEmail(data.updatedBy));
+    }
+
     // ------------------------------------------------------------------------
     // Scoped Application Collections: /artifacts/axisnet-dashboard/public/data
     // ------------------------------------------------------------------------
@@ -563,6 +614,9 @@ service cloud.firestore {
               && !('approvedAt' in request.resource.data)
               && !('approvedBy' in request.resource.data)
               && !('forceReloginAfter' in request.resource.data)
+              && !('approvalEmailStatus' in request.resource.data)
+              && !('approvalEmailSentAt' in request.resource.data)
+              && !('approvalEmailError' in request.resource.data)
             )
             || isAdmin()
           );
@@ -681,6 +735,15 @@ service cloud.firestore {
         allow create, update: if isAoOrAdmin()
           && isValidSettings(id, request.resource.data);
         allow delete: if isAoOrAdmin() && id in ['seed_meta', 'workspace'];
+      }
+
+      // Admin-only Notification & Integration Settings ('email_notifications')
+      match /admin_settings/{id} {
+        allow read: if isAdmin();
+        allow create, update: if isAdmin()
+          && id == 'email_notifications'
+          && isValidEmailNotificationSettings(request.resource.data);
+        allow delete: if isAdmin() && id == 'email_notifications';
       }
 
       // Live Visitors Presence
