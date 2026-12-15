@@ -1,0 +1,721 @@
+rules_version = '2';
+
+// ============================================================================
+// Assumed Data Model
+// ============================================================================
+//
+// Namespace root: /artifacts/axisnet-dashboard/public/data
+// All collections live exclusively under this namespace. Any path outside
+// this namespace or any unlisted collection/subcollection is denied by default.
+//
+// 1. Collection: users
+//    Document ID: <lowercase_email>
+//    Fields:
+//      - email: string (required, immutable, matches doc ID, valid email, <= 150 chars)
+//      - role: string (required, enum: ['admin', 'ao', 'dev'])
+//      - status: string (required, enum: ['pending', 'approved', 'rejected'])
+//      - displayName: string (optional, 0..150 chars)
+//      - photoURL: string (optional, empty or http(s) URL, <= 1000 chars)
+//      - authProvider: string (optional, 'google')
+//      - requestedAt: int (optional, epoch ms >= 0)
+//      - approvedAt: int (optional, epoch ms >= 0)
+//      - approvedBy: string (optional, valid email, <= 150 chars)
+//      - lastLoginAt: int (optional, epoch ms >= 0)
+//      - sessionExpiresAt: int (optional, epoch ms >= 0)
+//      - forceReloginAfter: int (optional, epoch ms >= 0)
+//
+// 2. Collection: backlog
+//    Document ID: <backlog_id> (e.g., 'b1', 'b_<timestamp>')
+//    Fields:
+//      - id: string (required, immutable, matches doc ID, 1..128 chars)
+//      - order: number (required, 0..1000000)
+//      - name: string (required, 1..500 chars)
+//      - sprint: string (required, 0..100 chars)
+//      - release: string (required, 0..100 chars)
+//      - uiDesigner: string (required, enum: ['N/A', 'Bimbim', 'Insaan', ''])
+//      - jiraKey: string (required, 0..200 chars)
+//      - figma: bool (required)
+//      - figmaUrl: string (optional, empty or http(s) URL, <= 1000 chars)
+//      - category: string (required, enum: ['Uncategorized', 'New Feature', 'Improvement', 'Tech Debt', 'Bugfix'])
+//      - androPts, iosPts, bePts, qaPts: number (required, 0..100)
+//      - androDev, iosDev, beDev, qaDev: list<string> (required, <= 8 items, joined length <= 500 chars)
+//      - androStatus, iosStatus, beStatus, qaStatus: string (required, enum: ['N/A', 'To Do', 'In Progress', 'Selftest', 'Waiting', 'Done'])
+//      - overallStatus: string (required, enum: ['To Do', 'In Progress', 'Done', 'Hold'])
+//      - notes: string (required, 0..5000 chars)
+//      - isCarryOver: bool (optional)
+//      - carriedFromSprint: string (optional, 0..100 chars)
+//      - updatedAt: int (optional, epoch ms >= 0)
+//
+// 3. Collection: finished (Deploy Items)
+//    Document ID: <finished_id> (e.g., 'f1', 'f_<timestamp>')
+//    Fields:
+//      - id: string (required, immutable, matches doc ID, 1..128 chars)
+//      - order: number (optional, 0..1000000)
+//      - name: string (required, 1..500 chars)
+//      - sprint: string (required, 0..100 chars)
+//      - release: string (required, 0..100 chars)
+//      - jiraKey: string (required, 0..200 chars)
+//      - deploymentStatus: string (required, enum: ['Waiting', 'Regression Release', 'Done'])
+//      - deploymentDate: string (required, empty or YYYY-MM-DD, <= 20 chars)
+//      - pentestStatus: string (required, enum: ['Waiting', 'Done', 'No Need'])
+//      - fromBacklog: map (optional, validated against backlog schema)
+//      - updatedAt: int (optional, epoch ms >= 0)
+//
+// 4. Collection: stored_deploy_items (Archived Deploy Items)
+//    Document ID: <stored_id> (e.g., 'stored_<deployId>_<timestamp>')
+//    Fields:
+//      - All finished fields plus:
+//      - originalDeployId: string (required, 1..128 chars)
+//      - storedAt: int (required, epoch ms >= 0)
+//      - storedBy: string (required, 1..150 chars)
+//
+// 5. Collection: release_items (Frontend Release Queue)
+//    Document ID: <release_item_id> (e.g., 'rel_<backlogId>')
+//    Fields:
+//      - id: string (required, immutable, matches doc ID, 1..150 chars)
+//      - backlogId: string (required, immutable, 1..128 chars)
+//      - name: string (required, 1..500 chars)
+//      - sprint: string (required, 0..100 chars)
+//      - jiraKey: string (required, 0..200 chars)
+//      - category: string (required, enum: ['Uncategorized', 'New Feature', 'Improvement', 'Tech Debt', 'Bugfix'])
+//      - fePlatforms: list<string> (required, <= 2 items, subset of ['Android', 'iOS'])
+//      - feDevs: list<string> (required, <= 8 items, joined length <= 500 chars)
+//      - releaseVersion: string (required, 1..100 chars)
+//      - releaseNotes: string (required, 0..5000 chars)
+//      - addedAt: int (required, immutable, epoch ms >= 0)
+//      - updatedAt: int (optional, epoch ms >= 0)
+//
+// 6. Collection: release_versions
+//    Document ID: <version_id> (e.g., 'v.11.4')
+//    Fields:
+//      - id: string (required, immutable, matches doc ID, 1..120 chars)
+//      - version: string (required, 1..60 chars)
+//      - targetMonth: string (optional, 0..80 chars)
+//      - isNextRelease: bool (optional)
+//
+// 7. Collection: sprints
+//    Document ID: <sprint_id> (e.g., 'Sprint 119')
+//    Fields:
+//      - id: string (required, immutable, matches doc ID, 1..120 chars)
+//      - name: string (required, 1..80 chars)
+//      - startDate: string (optional, empty or YYYY-MM-DD, <= 20 chars)
+//      - endDate: string (optional, empty or YYYY-MM-DD, <= 20 chars, >= startDate when both set)
+//      - isActive: bool (optional)
+//
+// 8. Collection: settings
+//    Document ID: 'seed_meta' | 'workspace'
+//    Fields ('seed_meta'):
+//      - initialized: bool (required)
+//      - seededAt: int (optional, epoch ms >= 0)
+//    Fields ('workspace'):
+//      - jiraBaseUrl: string (required, http(s) URL, <= 1000 chars)
+//
+// 9. Collection: presence
+//    Document ID: <lowercase_email>
+//    Fields:
+//      - email: string (required, matches doc ID and caller email, <= 150 chars)
+//      - displayName: string (required, 1..150 chars)
+//      - photoURL: string (optional, empty or http(s) URL, <= 1000 chars)
+//      - role: string (required, matches caller's user doc role)
+//      - activeTab: string (required, enum: ['dashboard', 'backlog', 'finished', 'releases', 'accounts'])
+//      - lastSeen: int (required, epoch ms >= 0)
+//
+// 10. Collection: activity_logs (Immutable Audit Trail)
+//     Document ID: <timestamp_random>
+//     Fields:
+//       - id: string (required, matches doc ID, 1..100 chars)
+//       - actorName: string (required, 1..150 chars)
+//       - actorEmail: string (required, matches caller email, <= 150 chars)
+//       - actorRole: string (required, matches caller's user doc role)
+//       - action: string (required, enum: ['UPDATE', 'NOTES', 'DEPLOY', 'STORE', 'RESTORE', 'CARRY_OVER', 'CREATE'])
+//       - targetKey: string (optional, 0..200 chars)
+//       - targetName: string (optional, 0..500 chars)
+//       - detail: string (required, 0..2000 chars)
+//       - timestamp: int (required, epoch ms >= 0)
+//
+// 11. Collection: login_logs (Admin-Readable Auth Audit Trail)
+//     Document ID: <timestamp_random>
+//     Fields:
+//       - id: string (required, matches doc ID, 1..100 chars)
+//       - email: string (required, lowercase valid email, <= 150 chars)
+//       - name: string (required, 1..150 chars)
+//       - event: string (required, enum: ['FRESH_LOGIN', 'AUTO_LOGIN', 'SESSION_EXPIRED', 'LOGOUT', 'FORCE_RELOGIN'])
+//       - timestamp: int (required, epoch ms >= 0)
+//       - expiresAt: int | null (optional, epoch ms >= 0 or null)
+//       - deviceInfo: string (required, 1..100 chars)
+//
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ------------------------------------------------------------------------
+    // Global Authentication, Identity & RBAC Helper Functions
+    // ------------------------------------------------------------------------
+
+    // Require Google Sign-In with a verified non-empty email address
+    function isAuthenticated() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email.size() > 0
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && (!('email_verified' in request.auth.token) || request.auth.token.email_verified == true);
+    }
+
+    function callerEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isOwner(email) {
+      return isAuthenticated() && callerEmail() == email;
+    }
+
+    function userDocPath() {
+      return /databases/$(database)/documents/artifacts/axisnet-dashboard/public/data/users/$(callerEmail());
+    }
+
+    function isUserDocRoleApproved(userData, allowedRoles) {
+      return ('status' in userData)
+        && userData.status == 'approved'
+        && ('role' in userData)
+        && userData.role in allowedRoles;
+    }
+
+    function hasApprovedRole(allowedRoles) {
+      let path = userDocPath();
+      return isAuthenticated()
+        && exists(path)
+        && isUserDocRoleApproved(get(path).data, allowedRoles);
+    }
+
+    function isApproved() {
+      return hasApprovedRole(['admin', 'ao', 'dev']);
+    }
+
+    function isAdmin() {
+      return hasApprovedRole(['admin']);
+    }
+
+    function isAoOrAdmin() {
+      return hasApprovedRole(['admin', 'ao']);
+    }
+
+    function isDev() {
+      return hasApprovedRole(['dev']);
+    }
+
+    // ------------------------------------------------------------------------
+    // Generic Schema & Field Validation Helper Functions
+    // ------------------------------------------------------------------------
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || isValidString(data[field], minLen, maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 3
+        && email.size() <= 150
+        && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string
+        && url.size() <= 1000
+        && (url.matches("^https://.+") || url.matches("^http://.+"));
+    }
+
+    function isValidOptionalUrl(data, field) {
+      return !(field in data)
+        || (data[field] is string && (data[field] == '' || isValidUrl(data[field])));
+    }
+
+    function isValidOptionalDate(data, field) {
+      return !(field in data)
+        || (data[field] is string
+            && data[field].size() <= 20
+            && (data[field] == '' || data[field].matches("^\\d{4}-\\d{2}-\\d{2}$")));
+    }
+
+    function isValidEpochMs(val) {
+      return val is int && val >= 0 && val <= 9999999999999;
+    }
+
+    function isValidNumberRange(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    function isValidStringListBody(arr) {
+      let n = arr.size();
+      return n <= 8
+        && arr.join(',').size() <= 500
+        && (n < 1 || arr[0] is string)
+        && (n < 2 || arr[1] is string)
+        && (n < 3 || arr[2] is string)
+        && (n < 4 || arr[3] is string)
+        && (n < 5 || arr[4] is string)
+        && (n < 6 || arr[5] is string)
+        && (n < 7 || arr[6] is string)
+        && (n < 8 || arr[7] is string);
+    }
+
+    // Validate list of strings (type-safe per element, count <= 8, joined length <= 500)
+    function isValidStringList(arr) {
+      return arr is list && isValidStringListBody(arr);
+    }
+
+    // ------------------------------------------------------------------------
+    // Domain Validators
+    // ------------------------------------------------------------------------
+
+    function isValidUser(data, emailDocId) {
+      return emailDocId == emailDocId.lower()
+        && hasOnlyAllowedFields(data, [
+          'email', 'displayName', 'photoURL', 'authProvider',
+          'role', 'status', 'requestedAt', 'approvedAt', 'approvedBy',
+          'lastLoginAt', 'sessionExpiresAt', 'forceReloginAfter'
+        ])
+        && hasRequiredFields(data, ['email', 'role', 'status'])
+        && data.email == emailDocId
+        && isValidEmail(data.email)
+        && data.role in ['admin', 'ao', 'dev']
+        && data.status in ['pending', 'approved', 'rejected']
+        && isValidOptionalString(data, 'displayName', 0, 150)
+        && isValidOptionalUrl(data, 'photoURL')
+        && (!('authProvider' in data) || data.authProvider == 'google')
+        && (!('requestedAt' in data) || isValidEpochMs(data.requestedAt))
+        && (!('approvedAt' in data) || isValidEpochMs(data.approvedAt))
+        && (!('approvedBy' in data) || isValidEmail(data.approvedBy))
+        && (!('lastLoginAt' in data) || isValidEpochMs(data.lastLoginAt))
+        && (!('sessionExpiresAt' in data) || isValidEpochMs(data.sessionExpiresAt))
+        && (!('forceReloginAfter' in data) || isValidEpochMs(data.forceReloginAfter));
+    }
+
+    function isValidBacklogItem(data, docId) {
+      let devSts = ['N/A', 'To Do', 'In Progress', 'Selftest', 'Waiting', 'Done'];
+      return data.keys().hasOnly([
+          'id', 'order', 'name', 'sprint', 'release', 'uiDesigner', 'jiraKey',
+          'figma', 'figmaUrl', 'category',
+          'androPts', 'androDev', 'androStatus',
+          'iosPts', 'iosDev', 'iosStatus',
+          'bePts', 'beDev', 'beStatus',
+          'qaPts', 'qaDev', 'qaStatus',
+          'overallStatus', 'notes',
+          'isCarryOver', 'carriedFromSprint', 'updatedAt'
+        ])
+        && data.id == docId && docId.size() <= 128
+        && data.order is number && data.order >= 0 && data.order <= 1000000
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 500
+        && data.sprint is string && data.sprint.size() <= 100
+        && data.release is string && data.release.size() <= 100
+        && data.uiDesigner in ['N/A', 'Bimbim', 'Insaan', '']
+        && data.jiraKey is string && data.jiraKey.size() <= 200
+        && data.figma is bool
+        && (!('figmaUrl' in data) || (data.figmaUrl is string && data.figmaUrl.size() <= 1000 && (data.figmaUrl == '' || data.figmaUrl.matches("^https?://.+"))))
+        && data.category in ['Uncategorized', 'New Feature', 'Improvement', 'Tech Debt', 'Bugfix']
+        && data.androPts is number && data.androPts >= 0 && data.androPts <= 100
+        && data.iosPts is number && data.iosPts >= 0 && data.iosPts <= 100
+        && data.bePts is number && data.bePts >= 0 && data.bePts <= 100
+        && data.qaPts is number && data.qaPts >= 0 && data.qaPts <= 100
+        && isValidStringList(data.androDev)
+        && isValidStringList(data.iosDev)
+        && isValidStringList(data.beDev)
+        && isValidStringList(data.qaDev)
+        && data.androStatus in devSts
+        && data.iosStatus in devSts
+        && data.beStatus in devSts
+        && data.qaStatus in devSts
+        && data.overallStatus in ['To Do', 'In Progress', 'Done', 'Hold']
+        && data.notes is string && data.notes.size() <= 5000
+        && (!('isCarryOver' in data) || data.isCarryOver is bool)
+        && (!('carriedFromSprint' in data) || (data.carriedFromSprint is string && data.carriedFromSprint.size() <= 100))
+        && (!('updatedAt' in data) || (data.updatedAt is int && data.updatedAt >= 0));
+    }
+
+    function isValidFromBacklogSnapshot(b) {
+      return b is map
+        && b.keys().hasOnly([
+          'id', 'order', 'name', 'sprint', 'release', 'uiDesigner', 'jiraKey',
+          'figma', 'figmaUrl', 'category',
+          'androPts', 'androDev', 'androStatus',
+          'iosPts', 'iosDev', 'iosStatus',
+          'bePts', 'beDev', 'beStatus',
+          'qaPts', 'qaDev', 'qaStatus',
+          'overallStatus', 'notes',
+          'isCarryOver', 'carriedFromSprint', 'updatedAt'
+        ])
+        && (!('id' in b) || (b.id is string && b.id.size() <= 128))
+        && (!('order' in b) || (b.order is number && b.order >= 0 && b.order <= 1000000))
+        && (!('name' in b) || (b.name is string && b.name.size() <= 500))
+        && (!('sprint' in b) || (b.sprint is string && b.sprint.size() <= 100))
+        && (!('release' in b) || (b.release is string && b.release.size() <= 100))
+        && (!('uiDesigner' in b) || (b.uiDesigner is string && b.uiDesigner.size() <= 60))
+        && (!('jiraKey' in b) || (b.jiraKey is string && b.jiraKey.size() <= 200))
+        && (!('figma' in b) || b.figma is bool)
+        && (!('figmaUrl' in b) || (b.figmaUrl is string && b.figmaUrl.size() <= 1000))
+        && (!('category' in b) || (b.category is string && b.category.size() <= 40))
+        && (!('androPts' in b) || (b.androPts is number && b.androPts >= 0 && b.androPts <= 100))
+        && (!('iosPts' in b) || (b.iosPts is number && b.iosPts >= 0 && b.iosPts <= 100))
+        && (!('bePts' in b) || (b.bePts is number && b.bePts >= 0 && b.bePts <= 100))
+        && (!('qaPts' in b) || (b.qaPts is number && b.qaPts >= 0 && b.qaPts <= 100))
+        && (!('androDev' in b) || (b.androDev is list && b.androDev.size() <= 10 && b.androDev.join(',').size() <= 600))
+        && (!('iosDev' in b) || (b.iosDev is list && b.iosDev.size() <= 10 && b.iosDev.join(',').size() <= 600))
+        && (!('beDev' in b) || (b.beDev is list && b.beDev.size() <= 10 && b.beDev.join(',').size() <= 600))
+        && (!('qaDev' in b) || (b.qaDev is list && b.qaDev.size() <= 10 && b.qaDev.join(',').size() <= 600))
+        && (!('androStatus' in b) || (b.androStatus is string && b.androStatus.size() <= 30))
+        && (!('iosStatus' in b) || (b.iosStatus is string && b.iosStatus.size() <= 30))
+        && (!('beStatus' in b) || (b.beStatus is string && b.beStatus.size() <= 30))
+        && (!('qaStatus' in b) || (b.qaStatus is string && b.qaStatus.size() <= 30))
+        && (!('overallStatus' in b) || (b.overallStatus is string && b.overallStatus.size() <= 30))
+        && (!('notes' in b) || (b.notes is string && b.notes.size() <= 5000))
+        && (!('isCarryOver' in b) || b.isCarryOver is bool)
+        && (!('carriedFromSprint' in b) || (b.carriedFromSprint is string && b.carriedFromSprint.size() <= 100))
+        && (!('updatedAt' in b) || (b.updatedAt is int && b.updatedAt >= 0));
+    }
+
+    function isValidFinishedItem(data, docId) {
+      return data.keys().hasOnly([
+          'id', 'order', 'name', 'sprint', 'release', 'jiraKey',
+          'deploymentStatus', 'deploymentDate', 'pentestStatus',
+          'fromBacklog', 'updatedAt'
+        ])
+        && data.id is string && data.id == docId && data.id.size() >= 1 && data.id.size() <= 128
+        && (!('order' in data) || (data.order is number && data.order >= 0 && data.order <= 1000000))
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 500
+        && data.sprint is string && data.sprint.size() <= 100
+        && data.release is string && data.release.size() <= 100
+        && data.jiraKey is string && data.jiraKey.size() <= 200
+        && data.deploymentStatus in ['Waiting', 'Regression Release', 'Done']
+        && data.deploymentDate is string && data.deploymentDate.size() <= 20
+        && (data.deploymentDate == '' || data.deploymentDate.matches("^\\d{4}-\\d{2}-\\d{2}$"))
+        && data.pentestStatus in ['Waiting', 'Done', 'No Need']
+        && (!('fromBacklog' in data) || isValidFromBacklogSnapshot(data.fromBacklog))
+        && (!('updatedAt' in data) || (data.updatedAt is int && data.updatedAt >= 0));
+    }
+
+    function isValidStoredDeployItem(data, docId) {
+      return data.keys().hasOnly([
+          'id', 'order', 'name', 'sprint', 'release', 'jiraKey',
+          'deploymentStatus', 'deploymentDate', 'pentestStatus',
+          'fromBacklog', 'updatedAt',
+          'originalDeployId', 'storedAt', 'storedBy'
+        ])
+        && data.id is string && data.id == docId && data.id.size() >= 1 && data.id.size() <= 128
+        && (!('order' in data) || (data.order is number && data.order >= 0 && data.order <= 1000000))
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 500
+        && data.sprint is string && data.sprint.size() <= 100
+        && data.release is string && data.release.size() <= 100
+        && data.jiraKey is string && data.jiraKey.size() <= 200
+        && data.deploymentStatus in ['Waiting', 'Regression Release', 'Done']
+        && data.deploymentDate is string && data.deploymentDate.size() <= 20
+        && (data.deploymentDate == '' || data.deploymentDate.matches("^\\d{4}-\\d{2}-\\d{2}$"))
+        && data.pentestStatus in ['Waiting', 'Done', 'No Need']
+        && (!('fromBacklog' in data) || isValidFromBacklogSnapshot(data.fromBacklog))
+        && (!('updatedAt' in data) || (data.updatedAt is int && data.updatedAt >= 0))
+        && data.originalDeployId is string && data.originalDeployId.size() >= 1 && data.originalDeployId.size() <= 128
+        && data.storedAt is int && data.storedAt >= 0
+        && data.storedBy is string && data.storedBy.size() >= 1 && data.storedBy.size() <= 150;
+    }
+
+    function isValidReleaseItem(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'backlogId', 'name', 'sprint', 'jiraKey', 'category',
+          'fePlatforms', 'feDevs', 'releaseVersion', 'releaseNotes',
+          'addedAt', 'updatedAt'
+        ])
+        && hasRequiredFields(data, [
+          'id', 'backlogId', 'name', 'sprint', 'jiraKey', 'category',
+          'fePlatforms', 'feDevs', 'releaseVersion', 'releaseNotes', 'addedAt'
+        ])
+        && isValidString(data.id, 1, 150)
+        && data.id == docId
+        && isValidString(data.backlogId, 1, 128)
+        && isValidString(data.name, 1, 500)
+        && isValidString(data.sprint, 0, 100)
+        && isValidString(data.jiraKey, 0, 200)
+        && data.category in ['Uncategorized', 'New Feature', 'Improvement', 'Tech Debt', 'Bugfix']
+        && data.fePlatforms is list
+        && data.fePlatforms.size() <= 2
+        && data.fePlatforms.hasOnly(['Android', 'iOS'])
+        && isValidStringList(data.feDevs)
+        && isValidString(data.releaseVersion, 1, 100)
+        && isValidString(data.releaseNotes, 0, 5000)
+        && isValidEpochMs(data.addedAt)
+        && (!('updatedAt' in data) || isValidEpochMs(data.updatedAt));
+    }
+
+    function isValidReleaseVersion(data, docId) {
+      return hasOnlyAllowedFields(data, ['id', 'version', 'targetMonth', 'isNextRelease'])
+        && hasRequiredFields(data, ['id', 'version'])
+        && isValidString(data.id, 1, 120)
+        && data.id == docId
+        && isValidString(data.version, 1, 60)
+        && isValidOptionalString(data, 'targetMonth', 0, 80)
+        && (!('isNextRelease' in data) || data.isNextRelease is bool);
+    }
+
+    function isValidSprint(data, docId) {
+      return hasOnlyAllowedFields(data, ['id', 'name', 'startDate', 'endDate', 'isActive'])
+        && hasRequiredFields(data, ['id', 'name'])
+        && isValidString(data.id, 1, 120)
+        && data.id == docId
+        && isValidString(data.name, 1, 80)
+        && isValidOptionalDate(data, 'startDate')
+        && isValidOptionalDate(data, 'endDate')
+        && (!('startDate' in data) || !('endDate' in data) || data.startDate == '' || data.endDate == '' || data.endDate >= data.startDate)
+        && (!('isActive' in data) || data.isActive is bool);
+    }
+
+    function isValidSettings(docId, data) {
+      return (
+        docId == 'seed_meta'
+        && hasOnlyAllowedFields(data, ['initialized', 'seededAt'])
+        && hasRequiredFields(data, ['initialized'])
+        && data.initialized is bool
+        && (!('seededAt' in data) || isValidEpochMs(data.seededAt))
+      ) || (
+        docId == 'workspace'
+        && hasOnlyAllowedFields(data, ['jiraBaseUrl'])
+        && hasRequiredFields(data, ['jiraBaseUrl'])
+        && isValidUrl(data.jiraBaseUrl)
+      );
+    }
+
+    function isValidPresence(data, emailDocId) {
+      return emailDocId == emailDocId.lower()
+        && hasOnlyAllowedFields(data, ['email', 'displayName', 'photoURL', 'role', 'activeTab', 'lastSeen'])
+        && hasRequiredFields(data, ['email', 'displayName', 'role', 'activeTab', 'lastSeen'])
+        && data.email == emailDocId
+        && isValidEmail(data.email)
+        && isValidString(data.displayName, 1, 150)
+        && isValidOptionalUrl(data, 'photoURL')
+        && data.role in ['admin', 'ao', 'dev']
+        && data.role == get(userDocPath()).data.role
+        && data.activeTab in ['dashboard', 'backlog', 'finished', 'releases', 'accounts']
+        && isValidEpochMs(data.lastSeen);
+    }
+
+    function isValidActivityLog(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'actorName', 'actorEmail', 'actorRole',
+          'action', 'targetKey', 'targetName', 'detail', 'timestamp'
+        ])
+        && hasRequiredFields(data, [
+          'id', 'actorName', 'actorEmail', 'actorRole',
+          'action', 'detail', 'timestamp'
+        ])
+        && isValidString(data.id, 1, 100)
+        && data.id == docId
+        && isValidString(data.actorName, 1, 150)
+        && data.actorEmail == callerEmail()
+        && isValidEmail(data.actorEmail)
+        && data.actorRole in ['admin', 'ao', 'dev']
+        && data.actorRole == get(userDocPath()).data.role
+        && data.action in ['UPDATE', 'NOTES', 'DEPLOY', 'STORE', 'RESTORE', 'CARRY_OVER', 'CREATE']
+        && isValidOptionalString(data, 'targetKey', 0, 200)
+        && isValidOptionalString(data, 'targetName', 0, 500)
+        && isValidString(data.detail, 0, 2000)
+        && isValidEpochMs(data.timestamp);
+    }
+
+    function isValidLoginLog(data, docId) {
+      return hasOnlyAllowedFields(data, ['id', 'email', 'name', 'event', 'timestamp', 'expiresAt', 'deviceInfo'])
+        && hasRequiredFields(data, ['id', 'email', 'name', 'event', 'timestamp', 'deviceInfo'])
+        && isValidString(data.id, 1, 100)
+        && data.id == docId
+        && isValidEmail(data.email)
+        && data.email == data.email.lower()
+        && isValidString(data.name, 1, 150)
+        && data.event in ['FRESH_LOGIN', 'AUTO_LOGIN', 'SESSION_EXPIRED', 'LOGOUT', 'FORCE_RELOGIN']
+        && isValidEpochMs(data.timestamp)
+        && (!('expiresAt' in data) || data.expiresAt == null || isValidEpochMs(data.expiresAt))
+        && isValidString(data.deviceInfo, 1, 100);
+    }
+
+    // ------------------------------------------------------------------------
+    // Scoped Application Collections: /artifacts/axisnet-dashboard/public/data
+    // ------------------------------------------------------------------------
+
+    match /artifacts/axisnet-dashboard/public/data {
+
+      // Users & RBAC profiles (PII-protected: owner get or Admin only)
+      match /users/{email} {
+        allow get: if isAuthenticated() && (email == callerEmail() || isAdmin());
+        allow list: if isAdmin();
+        allow create: if isValidUser(request.resource.data, email)
+          && (
+            (
+              isOwner(email)
+              && request.resource.data.role == 'dev'
+              && request.resource.data.status == 'pending'
+              && !('approvedAt' in request.resource.data)
+              && !('approvedBy' in request.resource.data)
+              && !('forceReloginAfter' in request.resource.data)
+            )
+            || isAdmin()
+          );
+        allow update: if isValidUser(request.resource.data, email)
+          && (!('email' in resource.data) || request.resource.data.email == resource.data.email)
+          && (
+            (
+              isOwner(email)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'displayName', 'photoURL', 'authProvider', 'lastLoginAt', 'sessionExpiresAt'
+              ])
+              && request.resource.data.role == resource.data.role
+              && request.resource.data.status == resource.data.status
+            )
+            || isAdmin()
+          );
+        allow delete: if isAdmin();
+      }
+
+      // Sprint Backlog items (AO/Admin full CRUD; Dev limited field updates only)
+      match /backlog/{id} {
+        function canCallerUpdateBacklog() {
+          let path = userDocPath();
+          return isAuthenticated()
+            && exists(path)
+            && isBacklogRoleAllowed(get(path).data);
+        }
+
+        function isBacklogRoleAllowed(userData) {
+          return ('status' in userData)
+            && userData.status == 'approved'
+            && ('role' in userData)
+            && (
+              userData.role in ['admin', 'ao']
+              || (
+                userData.role == 'dev'
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                  'category',
+                  'androDev', 'iosDev', 'beDev', 'qaDev',
+                  'androPts', 'iosPts', 'bePts', 'qaPts',
+                  'notes', 'updatedAt'
+                ])
+              )
+            );
+        }
+
+        allow read: if isApproved();
+        allow create: if isAoOrAdmin()
+          && isValidBacklogItem(request.resource.data, id);
+        allow update: if canCallerUpdateBacklog()
+          && request.resource.data.id == resource.data.id
+          && isValidBacklogItem(request.resource.data, id);
+        allow delete: if isAoOrAdmin();
+      }
+
+      // Deploy Items (finished)
+      match /finished/{id} {
+        allow read: if isApproved();
+        allow create: if isAoOrAdmin()
+          && isValidFinishedItem(request.resource.data, id);
+        allow update: if isAoOrAdmin()
+          && isValidFinishedItem(request.resource.data, id)
+          && request.resource.data.id == resource.data.id;
+        allow delete: if isAoOrAdmin();
+      }
+
+      // Archived Deploy Items
+      match /stored_deploy_items/{id} {
+        allow read: if isApproved();
+        allow create: if isAoOrAdmin()
+          && isValidStoredDeployItem(request.resource.data, id);
+        allow update: if isAoOrAdmin()
+          && isValidStoredDeployItem(request.resource.data, id)
+          && request.resource.data.id == resource.data.id;
+        allow delete: if isAoOrAdmin();
+      }
+
+      // Frontend Release Items Queue
+      match /release_items/{id} {
+        allow read: if isApproved();
+        allow create: if isAoOrAdmin()
+          && isValidReleaseItem(request.resource.data, id);
+        allow update: if isAoOrAdmin()
+          && isValidReleaseItem(request.resource.data, id)
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.backlogId == resource.data.backlogId
+          && request.resource.data.addedAt == resource.data.addedAt;
+        allow delete: if isAoOrAdmin();
+      }
+
+      // Release Versions
+      match /release_versions/{id} {
+        allow read: if isApproved();
+        allow create: if isAoOrAdmin()
+          && isValidReleaseVersion(request.resource.data, id);
+        allow update: if isAoOrAdmin()
+          && isValidReleaseVersion(request.resource.data, id)
+          && request.resource.data.id == resource.data.id;
+        allow delete: if isAoOrAdmin();
+      }
+
+      // Sprint Schedules
+      match /sprints/{id} {
+        allow read: if isApproved();
+        allow create: if isAoOrAdmin()
+          && isValidSprint(request.resource.data, id);
+        allow update: if isAoOrAdmin()
+          && isValidSprint(request.resource.data, id)
+          && request.resource.data.id == resource.data.id;
+        allow delete: if isAoOrAdmin();
+      }
+
+      // Workspace & Seed Settings ('seed_meta', 'workspace')
+      match /settings/{id} {
+        allow read: if isApproved();
+        allow create, update: if isAoOrAdmin()
+          && isValidSettings(id, request.resource.data);
+        allow delete: if isAoOrAdmin() && id in ['seed_meta', 'workspace'];
+      }
+
+      // Live Visitors Presence
+      match /presence/{email} {
+        allow read: if isApproved();
+        allow create, update: if isApproved()
+          && email == callerEmail()
+          && isValidPresence(request.resource.data, email);
+        allow delete: if isApproved() && email == callerEmail();
+      }
+
+      // Immutable Activity Audit Trail
+      match /activity_logs/{id} {
+        allow read: if isApproved();
+        allow create: if isApproved()
+          && isValidActivityLog(request.resource.data, id);
+        allow update, delete: if false;
+      }
+
+      // Immutable Login Audit Logs (Admin-only read)
+      match /login_logs/{id} {
+        allow read: if isAdmin();
+        allow create: if isAuthenticated()
+          && isValidLoginLog(request.resource.data, id)
+          && (
+            request.resource.data.email == callerEmail()
+            || (isAdmin() && request.resource.data.event == 'FORCE_RELOGIN')
+          );
+        allow update, delete: if false;
+      }
+    }
+
+    // Explicit default deny for everything outside the scoped namespace
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

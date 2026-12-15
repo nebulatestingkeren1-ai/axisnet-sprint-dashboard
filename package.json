@@ -1,0 +1,12 @@
+{
+  "name": "axisnet-sprint-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AXISNET Sprint & Release Management Dashboard",
+  "scripts": {
+    "dev": "npx -y serve public -l 4173",
+    "check": "node --check public/app.js",
+    "deploy:firebase": "npx -y firebase-tools@latest deploy --only hosting",
+    "deploy:rules": "npx -y firebase-tools@latest deploy --only firestore:rules"
+  }
+}

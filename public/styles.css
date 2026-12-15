@@ -1,0 +1,99 @@
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+html.light body {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+html.dark body {
+  background-color: #020617;
+  color: #f8fafc;
+}
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.4);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.7);
+}
+@media (min-width: 768px) {
+  .sticky-no-col {
+    position: sticky;
+    left: 0;
+    z-index: 10;
+  }
+  .sticky-no-header {
+    position: sticky;
+    left: 0;
+    z-index: 20;
+  }
+  .sticky-col {
+    position: sticky;
+    left: 2.25rem;
+    z-index: 10;
+  }
+  .sticky-col-header {
+    position: sticky;
+    left: 2.25rem;
+    z-index: 20;
+  }
+}
+@media (min-width: 1280px) {
+  .sticky-col-right-status {
+    position: sticky;
+    right: 96px;
+    z-index: 10;
+    box-shadow: -6px 0 12px -6px rgba(15, 23, 42, 0.08);
+  }
+  .sticky-col-right-actions {
+    position: sticky;
+    right: 0;
+    z-index: 10;
+  }
+  .sticky-col-right-header-status {
+    position: sticky;
+    right: 96px;
+    z-index: 20;
+    box-shadow: -6px 0 12px -6px rgba(15, 23, 42, 0.08);
+  }
+  .sticky-col-right-header-actions {
+    position: sticky;
+    right: 0;
+    z-index: 20;
+  }
+}
+html.light select option {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+html.dark select option {
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+.inline-select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.45rem center;
+  padding-right: 1.4rem !important;
+}
+@keyframes highlightPulse {
+  0%, 100% { background-color: rgba(124, 58, 237, 0.16); }
+  50% { background-color: rgba(124, 58, 237, 0.04); }
+}
+.row-highlight {
+  animation: highlightPulse 1.2s ease-in-out 2;
+}
+.hidden {
+  display: none !important;
+}
