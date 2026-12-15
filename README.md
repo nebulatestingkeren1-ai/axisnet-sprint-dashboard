@@ -5,7 +5,7 @@ Dashboard manajemen **Sprint Backlog**, **Deploy & Release Tracker**, dan **Deli
 ## Struktur Project
 
 - `public/index.html`, `public/styles.css`, `public/app.js` — Aplikasi statis zero-build dengan path aset relatif (`./styles.css`, `./app.js`), kompatibel di subpath GitHub Pages maupun root Firebase Hosting.
-- `firestore.rules` — Production Cloud Firestore Security Rules dengan RBAC berbasis peran (`admin`, `ao`, `developer`) dan validasi skema ketat.
+- `firestore.rules` — Production Cloud Firestore Security Rules dengan RBAC berbasis peran (`admin`, `ao`, `dev`) dan validasi skema ketat.
 - `firebase.json` & `.firebaserc` — Konfigurasi Firebase Hosting (`public/`) dan Firestore Rules.
 - `.github/workflows/deploy-pages.yml` — Auto-deploy ke GitHub Pages setiap push ke branch `main`.
 - `.github/workflows/deploy-firebase.yml` — Auto-deploy ke Firebase Hosting jika GitHub Secret `FIREBASE_SERVICE_ACCOUNT_AXISNET_SPRINT_DASHBOARD` sudah terpasang (akan skip secara aman tanpa error jika secret belum diisi).
@@ -84,7 +84,7 @@ npm run deploy:rules
      "status": "approved"
    }
    ```
-4. Setelah login dengan akun Google tersebut, Admin dapat menyetujui user baru, menetapkan role (`admin`, `ao`, `developer`), atau melakukan *pre-approve* email langsung dari menu **Admin** di dashboard.
+4. Setelah login dengan akun Google tersebut, Admin dapat menyetujui user baru, menetapkan role (`admin`, `ao`, `dev`), atau melakukan *pre-approve* email langsung dari menu **Admin** di dashboard.
 
 ---
 
