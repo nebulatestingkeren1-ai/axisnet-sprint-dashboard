@@ -1900,6 +1900,7 @@ function renderLivePresence() {
 
 window.toggleLivePopover = function(e) {
   e.stopPropagation();
+  window.closeBrandDoodlePopover?.();
   const pp = document.getElementById('profilePopover');
   if (pp) pp.classList.add('hidden');
   const lp = document.getElementById('liveVisitorsPopover');
@@ -1908,6 +1909,7 @@ window.toggleLivePopover = function(e) {
 
 window.toggleProfilePopover = function(e) {
   e.stopPropagation();
+  window.closeBrandDoodlePopover?.();
   const lp = document.getElementById('liveVisitorsPopover');
   if (lp) lp.classList.add('hidden');
   const pp = document.getElementById('profilePopover');
@@ -5711,6 +5713,7 @@ document.addEventListener('keydown', (e) => {
     closeJiraSettingsModal();
     closeStoredItemsModal();
     closeConfirmModal();
+    window.closeBrandDoodlePopover?.();
     const lp = document.getElementById('liveVisitorsPopover');
     if (lp) lp.classList.add('hidden');
     const pp = document.getElementById('profilePopover');

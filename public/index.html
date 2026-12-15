@@ -54,8 +54,8 @@
 
   <!-- ==================== 1. LOADING SCREEN ==================== -->
   <div id="screen-loading" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 p-6 text-center">
-    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-axis-600 to-axis-800 text-white flex items-center justify-center shadow-lg shadow-axis-600/30 animate-pulse">
-      <i data-lucide="layers" class="w-6 h-6"></i>
+    <div id="loadingBrandLogoCanvas" class="w-14 h-14 rounded-2xl bg-gradient-to-br from-axis-600 to-axis-800 text-white flex items-center justify-center shadow-lg shadow-axis-600/30 overflow-hidden">
+      <i data-lucide="layers" class="w-6 h-6 animate-pulse"></i>
     </div>
     <p id="loadingStatusText" class="mt-4 text-sm font-semibold text-slate-700 dark:text-slate-300">Loading AXISNET Workspace...</p>
   </div>
@@ -64,13 +64,17 @@
   <div id="screen-auth" class="hidden min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-50 via-axis-50/40 to-slate-100 dark:from-slate-950 dark:via-axis-950/20 dark:to-slate-900">
     <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
       <div class="p-6 sm:p-8 bg-gradient-to-br from-axis-700 via-axis-800 to-slate-900 text-white">
-        <div class="flex items-center gap-3">
-          <div class="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center border border-white/20">
-            <i data-lucide="layers" class="w-6 h-6"></i>
-          </div>
-          <div>
+        <div class="flex items-center gap-3.5">
+          <button id="authBrandLogoBtn" type="button" onclick="toggleBrandDoodlePopover(event, 'auth')" aria-expanded="false" aria-haspopup="dialog" class="brand-doodle-btn w-12 h-12 rounded-2xl bg-white/10 border border-white/20 shrink-0 cursor-pointer" title="Tema Logo AXISNET (Klik untuk melihat & ubah tema)">
+            <span id="authBrandLogoCanvas" class="w-full h-full rounded-2xl overflow-hidden flex items-center justify-center">
+              <i data-lucide="layers" class="w-6 h-6"></i>
+            </span>
+            <span id="authBrandLogoDot" class="hidden brand-doodle-corner-badge"></span>
+          </button>
+          <div class="min-w-0">
             <h1 class="text-base sm:text-lg font-extrabold tracking-tight leading-tight">AXISNET SPRINT &amp; RELEASE</h1>
             <p class="text-xs text-axis-200">Daily Standup: 10:30 WIB • PM: Jonathan Kurnia</p>
+            <button id="authHolidayCaption" type="button" onclick="toggleBrandDoodlePopover(event, 'auth')" class="hidden mt-1.5 text-left cursor-pointer"></button>
           </div>
         </div>
         <p class="mt-4 text-xs text-axis-100/90 leading-relaxed">
@@ -252,9 +256,12 @@
         <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
           <!-- Brand & Sync Status -->
           <div class="flex items-start sm:items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-axis-600 to-axis-800 text-white flex items-center justify-center shadow-md shadow-axis-600/20 shrink-0">
-              <i data-lucide="layers" class="w-5 h-5"></i>
-            </div>
+            <button id="headerBrandLogoBtn" type="button" onclick="toggleBrandDoodlePopover(event, 'header')" aria-expanded="false" aria-haspopup="dialog" class="brand-doodle-btn w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-axis-600 to-axis-800 text-white shadow-md shadow-axis-600/20 shrink-0 cursor-pointer" title="Tema Logo AXISNET (Klik untuk melihat & ubah tema)">
+              <span id="headerBrandLogoCanvas" class="w-full h-full rounded-2xl overflow-hidden flex items-center justify-center">
+                <i data-lucide="layers" class="w-5 h-5"></i>
+              </span>
+              <span id="headerBrandLogoDot" class="hidden brand-doodle-corner-badge"></span>
+            </button>
             <div>
               <div class="flex flex-wrap items-center gap-2">
                 <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 dark:text-white">
@@ -266,9 +273,12 @@
                 </span>
                 <span id="roleIndicatorBadge" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border"></span>
               </div>
-              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Daily Standup: <span class="font-medium text-slate-700 dark:text-slate-300">10:30 WIB</span> • PM: <span class="font-medium text-slate-700 dark:text-slate-300">Jonathan Kurnia</span>
-              </p>
+              <div class="flex flex-wrap items-center gap-2 mt-0.5">
+                <p class="text-xs text-slate-500 dark:text-slate-400">
+                  Daily Standup: <span class="font-medium text-slate-700 dark:text-slate-300">10:30 WIB</span> • PM: <span class="font-medium text-slate-700 dark:text-slate-300">Jonathan Kurnia</span>
+                </p>
+                <button id="headerHolidayCaption" type="button" onclick="toggleBrandDoodlePopover(event, 'header')" class="hidden"></button>
+              </div>
             </div>
           </div>
 
@@ -1616,10 +1626,56 @@
     </div>
   </div>
 
+  <!-- ==================== BRAND DOODLE THEME POPOVER ==================== -->
+  <div id="brandDoodlePopover" role="dialog" aria-label="Tema Logo Hari Besar AXISNET" class="hidden fixed z-50 w-[340px] max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+    <div id="doodlePopoverHero" class="p-4 text-white" style="background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 55%, #1e1b4b 100%);">
+      <div class="flex items-start gap-3">
+        <div id="doodlePopoverPreview" class="w-16 h-16 rounded-2xl overflow-hidden shadow-lg ring-2 ring-white/25 shrink-0 bg-white/10"></div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center justify-between gap-2">
+            <span id="doodlePopoverModeBadge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 text-white backdrop-blur">Auto • WIB</span>
+            <button type="button" onclick="closeBrandDoodlePopover()" class="p-1 rounded-lg text-white/80 hover:text-white hover:bg-white/15 transition cursor-pointer" title="Tutup">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <h3 id="doodlePopoverTitle" class="mt-1.5 text-sm font-extrabold leading-tight">AXISNET Sprint Motion</h3>
+          <p id="doodlePopoverGreeting" class="mt-1 text-[11px] text-white/90 leading-relaxed"></p>
+          <p id="doodlePopoverDateInfo" class="mt-1.5 text-[10px] text-white/75 font-medium"></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Custom Greeting Note (Visible for Perayaan Spesial) -->
+    <div id="doodleCustomRow" class="hidden px-4 py-2.5 bg-fuchsia-50/70 dark:bg-fuchsia-950/30 border-b border-fuchsia-200/70 dark:border-fuchsia-800/50">
+      <label for="doodleCustomNoteInput" class="block text-[10px] font-bold uppercase tracking-wider text-fuchsia-700 dark:text-fuchsia-300 mb-1">
+        Ucapan Perayaan Spesial (Maks. 80 karakter)
+      </label>
+      <input id="doodleCustomNoteInput" type="text" maxlength="80" oninput="saveBrandDoodleCustomNote(this.value)" placeholder="Contoh: Selamat Rilis v.11.4 AXISNET! 🚀" class="w-full px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-800 border border-fuchsia-200 dark:border-fuchsia-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-fuchsia-500" />
+    </div>
+
+    <div class="p-3">
+      <div class="flex items-center justify-between px-1 mb-2">
+        <span class="text-[11px] font-bold text-slate-700 dark:text-slate-200">Pilih Tema Hari Besar / Event</span>
+        <span class="text-[10px] text-slate-400">15 Tema Motion</span>
+      </div>
+      <div id="doodleThemeGrid" class="grid grid-cols-2 gap-1.5 max-h-60 overflow-y-auto pr-0.5"></div>
+    </div>
+
+    <div class="px-3 py-2.5 bg-slate-50 dark:bg-slate-800/70 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+      <button id="doodleResetAutoBtn" type="button" onclick="resetBrandDoodleAuto()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-axis-50 dark:bg-axis-950/60 hover:bg-axis-100 dark:hover:bg-axis-900/60 text-axis-700 dark:text-axis-300 border border-axis-200 dark:border-axis-800 transition cursor-pointer disabled:cursor-default">
+        Auto (Kalender WIB)
+      </button>
+      <button id="doodleMotionToggleBtn" type="button" onclick="toggleBrandDoodleMotion()" aria-pressed="false" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition cursor-pointer">
+        Motion: On
+      </button>
+    </div>
+  </div>
+
   <!-- ==================== TOAST CONTAINER ==================== -->
   <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-  <!-- ==================== FIREBASE REAL-TIME + GMAIL AUTH ENGINE ==================== -->
+  <!-- ==================== SEASONAL BRAND DOODLE + FIREBASE ENGINE ==================== -->
+  <script type="module" src="./brand-doodle.js"></script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>

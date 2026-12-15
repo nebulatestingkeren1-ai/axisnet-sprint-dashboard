@@ -97,3 +97,296 @@ html.dark select option {
 .hidden {
   display: none !important;
 }
+
+/* =========================================================================
+   AXISNET BRAND DOODLE (Google Doodle-Style Seasonal Motion Logo)
+   ========================================================================= */
+.brand-doodle-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.9rem;
+  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 240ms ease;
+  will-change: transform;
+}
+.brand-doodle-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -1px 0 rgba(15, 23, 42, 0.22);
+  pointer-events: none;
+}
+.brand-doodle-btn:hover {
+  transform: translateY(-1px) scale(1.05);
+}
+.brand-doodle-btn:active {
+  transform: scale(0.96);
+}
+.brand-doodle-btn:focus-visible {
+  outline: 2px solid #8b5cf6;
+  outline-offset: 2px;
+}
+
+.brand-doodle-corner-badge {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #fde047, #f97316);
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.3);
+  pointer-events: none;
+  animation: doodleStarPulse 2.4s ease-in-out infinite;
+}
+html.dark .brand-doodle-corner-badge {
+  border-color: #0f172a;
+}
+
+@keyframes doodlePopoverEnter {
+  0% { opacity: 0; transform: translateY(-6px) scale(0.97); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.doodle-popover-enter {
+  animation: doodlePopoverEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes doodleSwapPop {
+  0% { transform: scale(0.84) rotate(-4deg); opacity: 0.65; }
+  65% { transform: scale(1.06) rotate(1.5deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+.doodle-swap-pop {
+  animation: doodleSwapPop 340ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* SVG Motion Primitives */
+.doodle-layer-1,
+.doodle-layer-2,
+.doodle-layer-3,
+.doodle-sheen,
+.doodle-burst-1,
+.doodle-burst-2,
+.doodle-twinkle,
+.doodle-twinkle-delay,
+.doodle-float,
+.doodle-float-up,
+.doodle-sway-gentle,
+.doodle-heartbeat,
+.doodle-halo-pulse,
+.doodle-star-pulse,
+.doodle-bloom,
+.doodle-lantern-rise,
+.doodle-lantern-rise-delay,
+.doodle-flag-1,
+.doodle-flag-2,
+.doodle-flag-3,
+.doodle-snow-fall,
+.doodle-snow-fall-delay,
+.doodle-snow-fall-slow,
+.doodle-candle-flicker,
+.doodle-bat-fly,
+.doodle-rocket-hover {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.doodle-pendulum {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: doodlePendulum 3.6s ease-in-out infinite;
+}
+
+.doodle-orbit-dot,
+.doodle-spin-slow {
+  transform-box: view-box;
+  transform-origin: 24px 24px;
+}
+
+@keyframes doodleLayerFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2.2px); }
+}
+.doodle-layer-1 { animation: doodleLayerFloat 3.4s ease-in-out infinite; }
+.doodle-layer-2 { animation: doodleLayerFloat 3.4s ease-in-out 0.25s infinite; }
+.doodle-layer-3 { animation: doodleLayerFloat 3.4s ease-in-out 0.5s infinite; }
+
+@keyframes doodleOrbit {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+.doodle-orbit-dot {
+  animation: doodleOrbit 9s linear infinite;
+}
+
+@keyframes doodleSheen {
+  0%, 72% { transform: translateX(-18px); opacity: 0; }
+  84% { opacity: 0.16; }
+  100% { transform: translateX(42px); opacity: 0; }
+}
+.doodle-sheen {
+  animation: doodleSheen 5.5s ease-in-out infinite;
+}
+
+@keyframes doodlePendulum {
+  0%, 100% { transform: rotate(-4.5deg); }
+  50% { transform: rotate(4.5deg); }
+}
+
+@keyframes doodleSwayGentle {
+  0%, 100% { transform: rotate(-4deg) translateY(0px); }
+  50% { transform: rotate(4deg) translateY(-1.2px); }
+}
+.doodle-sway-gentle {
+  animation: doodleSwayGentle 4.2s ease-in-out infinite;
+}
+
+@keyframes doodleFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2.4px); }
+}
+.doodle-float {
+  animation: doodleFloat 3.2s ease-in-out infinite;
+}
+
+@keyframes doodleFloatUp {
+  0% { transform: translateY(4px) scale(0.8); opacity: 0; }
+  35% { opacity: 0.95; }
+  80% { opacity: 0.85; }
+  100% { transform: translateY(-9px) scale(1.05); opacity: 0; }
+}
+.doodle-float-up {
+  animation: doodleFloatUp 3.2s ease-out infinite;
+}
+
+@keyframes doodleSnowFall {
+  0% { transform: translateY(-5px) translateX(0px); opacity: 0; }
+  25% { opacity: 0.9; }
+  80% { opacity: 0.7; }
+  100% { transform: translateY(10px) translateX(2px); opacity: 0; }
+}
+.doodle-snow-fall { animation: doodleSnowFall 3.6s linear infinite; }
+.doodle-snow-fall-delay { animation: doodleSnowFall 3.8s linear 1.4s infinite; }
+.doodle-snow-fall-slow { animation: doodleSnowFall 4.6s linear 0.7s infinite; }
+
+@keyframes doodleTwinkle {
+  0%, 100% { opacity: 0.35; transform: scale(0.82); }
+  50% { opacity: 1; transform: scale(1.18); }
+}
+.doodle-twinkle { animation: doodleTwinkle 2.1s ease-in-out infinite; }
+.doodle-twinkle-delay { animation: doodleTwinkle 2.3s ease-in-out 0.9s infinite; }
+
+@keyframes doodleStarPulse {
+  0%, 100% { transform: scale(0.92) rotate(0deg); opacity: 0.9; }
+  50% { transform: scale(1.14) rotate(8deg); opacity: 1; }
+}
+.doodle-star-pulse {
+  animation: doodleStarPulse 2.6s ease-in-out infinite;
+}
+
+@keyframes doodleHeartbeat {
+  0%, 100% { transform: scale(1); }
+  18% { transform: scale(1.11); }
+  32% { transform: scale(0.98); }
+  48% { transform: scale(1.07); }
+  70% { transform: scale(1); }
+}
+.doodle-heartbeat {
+  animation: doodleHeartbeat 2.3s ease-in-out infinite;
+}
+
+@keyframes doodleBurst {
+  0% { transform: scale(0.55) rotate(-8deg); opacity: 0.35; }
+  45% { transform: scale(1.08) rotate(4deg); opacity: 1; }
+  85%, 100% { transform: scale(0.95) rotate(8deg); opacity: 0.65; }
+}
+.doodle-burst-1 { animation: doodleBurst 2.7s ease-in-out infinite; }
+.doodle-burst-2 { animation: doodleBurst 2.7s ease-in-out 1.1s infinite; }
+
+@keyframes doodleFlagWave {
+  0%, 100% { transform: translateY(0px) skewY(0deg); }
+  50% { transform: translateY(-1.4px) skewY(-2.5deg); }
+}
+.doodle-flag-1 { animation: doodleFlagWave 1.9s ease-in-out 0s infinite; }
+.doodle-flag-2 { animation: doodleFlagWave 1.9s ease-in-out 0.22s infinite; }
+.doodle-flag-3 { animation: doodleFlagWave 1.9s ease-in-out 0.44s infinite; }
+
+@keyframes doodleLanternRise {
+  0%, 100% { transform: translateY(1.8px) rotate(-1.5deg); }
+  50% { transform: translateY(-3.2px) rotate(1.5deg); }
+}
+.doodle-lantern-rise { animation: doodleLanternRise 3.8s ease-in-out infinite; }
+.doodle-lantern-rise-delay { animation: doodleLanternRise 4.1s ease-in-out 0.9s infinite; }
+
+@keyframes doodleSpinSlow {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+.doodle-spin-slow {
+  animation: doodleSpinSlow 24s linear infinite;
+}
+
+@keyframes doodleBloom {
+  0%, 100% { transform: scale(0.94); }
+  50% { transform: scale(1.06); }
+}
+.doodle-bloom {
+  animation: doodleBloom 3.8s ease-in-out infinite;
+}
+
+@keyframes doodleHaloPulse {
+  0%, 100% { transform: scale(0.92); opacity: 0.18; }
+  50% { transform: scale(1.12); opacity: 0.36; }
+}
+.doodle-halo-pulse {
+  animation: doodleHaloPulse 3.2s ease-in-out infinite;
+}
+
+@keyframes doodleCandleFlicker {
+  0%, 100% { opacity: 0.86; transform: scaleY(0.96); }
+  35% { opacity: 1; transform: scaleY(1.06); }
+  70% { opacity: 0.9; transform: scaleY(0.98); }
+}
+.doodle-candle-flicker {
+  animation: doodleCandleFlicker 1.4s ease-in-out infinite;
+}
+
+@keyframes doodleBatFly {
+  0%, 100% { transform: translate(0px, 0px) scaleY(1); }
+  25% { transform: translate(-2px, -1.5px) scaleY(0.84); }
+  50% { transform: translate(-4px, 0.5px) scaleY(1.06); }
+  75% { transform: translate(-2px, -1px) scaleY(0.88); }
+}
+.doodle-bat-fly {
+  animation: doodleBatFly 2.8s ease-in-out infinite;
+}
+
+@keyframes doodleRocketHover {
+  0%, 100% { transform: translateY(0.8px) rotate(-1deg); }
+  50% { transform: translateY(-2.4px) rotate(1deg); }
+}
+.doodle-rocket-hover {
+  animation: doodleRocketHover 2.2s ease-in-out infinite;
+}
+
+/* Accessibility: Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  .brand-doodle-btn,
+  .brand-doodle-corner-badge,
+  .doodle-popover-enter,
+  .doodle-swap-pop,
+  [class*="doodle-"] {
+    animation-play-state: paused !important;
+    animation: none !important;
+    transition: none !important;
+  }
+}
+html[data-doodle-motion="reduced"] .brand-doodle-corner-badge,
+html[data-doodle-motion="reduced"] [class*="doodle-"] {
+  animation-play-state: paused !important;
+  animation: none !important;
+}
+
