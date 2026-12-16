@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AXISNET Sprint &amp; Release Management Dashboard</title>
 
-  <!-- Google Fonts: Inter -->
+  <!-- Google Fonts: Plus Jakarta Sans, Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -19,21 +19,23 @@
         theme: {
           extend: {
             fontFamily: {
-              sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+              sans: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
+              display: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
+              mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
             },
             colors: {
               axis: {
-                50: '#f5f3ff',
-                100: '#ede9fe',
-                200: '#ddd6fe',
-                300: '#c4b5fd',
-                400: '#a78bfa',
-                500: '#8b5cf6',
-                600: '#7c3aed',
-                700: '#6d28d9',
-                800: '#5b21b6',
-                900: '#4c1d95',
-                950: '#2e1065'
+                50: 'rgb(var(--axis-50) / <alpha-value>)',
+                100: 'rgb(var(--axis-100) / <alpha-value>)',
+                200: 'rgb(var(--axis-200) / <alpha-value>)',
+                300: 'rgb(var(--axis-300) / <alpha-value>)',
+                400: 'rgb(var(--axis-400) / <alpha-value>)',
+                500: 'rgb(var(--axis-500) / <alpha-value>)',
+                600: 'rgb(var(--axis-600) / <alpha-value>)',
+                700: 'rgb(var(--axis-700) / <alpha-value>)',
+                800: 'rgb(var(--axis-800) / <alpha-value>)',
+                900: 'rgb(var(--axis-900) / <alpha-value>)',
+                950: 'rgb(var(--axis-950) / <alpha-value>)'
               }
             }
           }
@@ -51,12 +53,22 @@
         root.classList.toggle('dark', isDark);
         root.classList.toggle('light', !isDark);
         root.style.colorScheme = isDark ? 'dark' : 'light';
+
+        var savedStyle = localStorage.getItem('axisnet_ui_style');
+        var uiStyle = (savedStyle === 'glass' || savedStyle === 'linear' || savedStyle === 'vibrant') ? savedStyle : 'glass';
+        var savedAccent = localStorage.getItem('axisnet_ui_accent');
+        var uiAccent = (savedAccent === 'violet' || savedAccent === 'ocean' || savedAccent === 'emerald' || savedAccent === 'coral' || savedAccent === 'amber') ? savedAccent : 'violet';
+        root.setAttribute('data-ui-style', uiStyle);
+        root.setAttribute('data-ui-accent', uiAccent);
       } catch (e) {}
     })();
   </script>
 
   <!-- Chart.js CDN -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <!-- Canvas Confetti CDN (Micro-Celebrations) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
 
   <!-- Lucide Icons CDN -->
   <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js" onload="if(window.lucide) lucide.createIcons()"></script>
@@ -91,14 +103,19 @@
               <button id="authHolidayCaption" type="button" onclick="toggleBrandDoodlePopover(event, 'auth')" class="hidden mt-1.5 text-left cursor-pointer"></button>
             </div>
           </div>
-          <button id="authThemeToggleBtn" type="button" onclick="toggleTheme()" class="theme-toggle-btn inline-flex items-center justify-center p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 backdrop-blur transition cursor-pointer shrink-0" title="Switch to Dark Mode" aria-label="Switch to Dark Mode" aria-pressed="false">
-            <span class="theme-icon-sun items-center justify-center">
-              <i data-lucide="sun" class="w-4 h-4"></i>
-            </span>
-            <span class="theme-icon-moon items-center justify-center">
-              <i data-lucide="moon" class="w-4 h-4"></i>
-            </span>
-          </button>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="authUiStudioBtn" type="button" onclick="toggleUiStudioPopover(event, 'auth')" aria-haspopup="dialog" aria-expanded="false" class="inline-flex items-center justify-center p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 backdrop-blur transition cursor-pointer" title="Theme Studio — Pilih Gaya & Aksen">
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+            </button>
+            <button id="authThemeToggleBtn" type="button" onclick="toggleTheme()" class="theme-toggle-btn inline-flex items-center justify-center p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 backdrop-blur transition cursor-pointer" title="Switch to Dark Mode" aria-label="Switch to Dark Mode" aria-pressed="false">
+              <span class="theme-icon-sun items-center justify-center">
+                <i data-lucide="sun" class="w-4 h-4"></i>
+              </span>
+              <span class="theme-icon-moon items-center justify-center">
+                <i data-lucide="moon" class="w-4 h-4"></i>
+              </span>
+            </button>
+          </div>
         </div>
         <p class="mt-4 text-xs text-axis-100/90 leading-relaxed">
           Masuk atau daftar menggunakan <strong>Email &amp; Password</strong> atau <strong>Akun Google (Gmail)</strong>
@@ -350,6 +367,11 @@
 
             <button id="resetSeedBtn" onclick="confirmResetData()" class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-700 dark:text-slate-200 hover:text-rose-600 border border-slate-200 dark:border-slate-700 transition cursor-pointer" title="Reset to Default Sheet Data">
               <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+            </button>
+
+            <button id="uiStudioBtn" type="button" onclick="toggleUiStudioPopover(event, 'header')" aria-haspopup="dialog" aria-expanded="false" class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 hover:bg-axis-50 dark:hover:bg-axis-950/50 text-axis-700 dark:text-axis-300 border border-slate-200 dark:border-slate-700 transition cursor-pointer" title="Theme Studio — Pilih Gaya & Aksen">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span class="hidden md:inline">Style</span>
             </button>
 
             <button id="themeToggleBtn" type="button" onclick="toggleTheme()" class="theme-toggle-btn inline-flex items-center justify-center p-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-amber-300 border border-slate-200 dark:border-slate-700 transition cursor-pointer" title="Switch to Dark Mode" aria-label="Switch to Dark Mode" aria-pressed="false">
@@ -1759,11 +1781,72 @@
     </div>
   </div>
 
+  <!-- ==================== THEME STUDIO POPOVER ==================== -->
+  <div id="uiStudioPopover" role="dialog" aria-label="AXISNET Theme Studio" class="hidden fixed z-50 w-[356px] max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+    <div class="p-4 bg-gradient-to-br from-axis-600 via-axis-700 to-slate-900 text-white">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/15 backdrop-blur">
+            <i data-lucide="sparkles" class="w-3 h-3"></i>
+            <span>AXISNET Theme Studio</span>
+          </div>
+          <h3 class="mt-1.5 text-sm font-extrabold leading-tight">Personalisasi Tampilan</h3>
+          <p id="uiStudioActiveLabel" class="mt-0.5 text-[11px] text-white/85 font-medium truncate">Glass Bento • AXIS Violet</p>
+        </div>
+        <button type="button" onclick="closeUiStudioPopover()" class="p-1 rounded-lg text-white/80 hover:text-white hover:bg-white/15 transition cursor-pointer shrink-0" title="Tutup">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="p-3.5 space-y-3.5">
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[11px] font-bold text-slate-700 dark:text-slate-200">Gaya Tampilan</span>
+          <span class="text-[10px] text-slate-400">3 Preset Modern</span>
+        </div>
+        <div id="uiStudioStyleGrid" class="grid grid-cols-3 gap-2"></div>
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[11px] font-bold text-slate-700 dark:text-slate-200">Warna Aksen</span>
+          <span class="text-[10px] text-slate-400">5 Palet</span>
+        </div>
+        <div id="uiStudioAccentGrid" class="grid grid-cols-5 gap-1.5"></div>
+      </div>
+
+      <div class="pt-2.5 border-t border-slate-100 dark:border-slate-800">
+        <div class="text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-2">Interaksi &amp; Mode</div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="uiStudioConfettiBtn" type="button" onclick="toggleUiConfetti()" aria-pressed="true" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-axis-50 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300 border border-axis-200 dark:border-axis-800 transition cursor-pointer">
+            Confetti: On
+          </button>
+          <button id="uiStudioTestConfettiBtn" type="button" onclick="testUiConfetti()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 transition cursor-pointer" title="Uji animasi confetti perayaan task selesai">
+            Test 🎉
+          </button>
+          <button type="button" onclick="toggleTheme()" class="ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition cursor-pointer" title="Ganti Light / Dark Mode">
+            <span class="theme-icon-sun items-center gap-1"><i data-lucide="sun" class="w-3.5 h-3.5"></i><span>Light</span></span>
+            <span class="theme-icon-moon items-center gap-1"><i data-lucide="moon" class="w-3.5 h-3.5"></i><span>Dark</span></span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/70 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+      <span class="text-[10px] text-slate-400">Otomatis tersimpan di browser</span>
+      <button type="button" onclick="resetUiStudioDefaults()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition cursor-pointer">
+        Reset Default
+      </button>
+    </div>
+  </div>
+
   <!-- ==================== TOAST CONTAINER ==================== -->
   <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-  <!-- ==================== SEASONAL BRAND DOODLE + FIREBASE ENGINE ==================== -->
+  <!-- ==================== SEASONAL DOODLE + UI STUDIO + FIREBASE ENGINE ==================== -->
   <script type="module" src="./brand-doodle.js"></script>
+  <script type="module" src="./ui-studio.js"></script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>

@@ -1,0 +1,403 @@
+// =========================================================================
+// AXISNET UI STUDIO (Dynamic Theme Presets, Accents, KPI Count-Up & Confetti)
+// =========================================================================
+// Zero-dependency ES module loaded before app.js so visual presets and micro-
+// interactions initialize cleanly on both auth and dashboard screens.
+
+const STORAGE_STYLE_KEY = 'axisnet_ui_style';
+const STORAGE_ACCENT_KEY = 'axisnet_ui_accent';
+const STORAGE_CONFETTI_KEY = 'axisnet_ui_confetti';
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+export const UI_STYLE_PRESETS = [
+  {
+    id: 'glass',
+    name: 'Glass Bento',
+    tagline: 'Frosted ambient SaaS',
+    badge: 'Sleek',
+    previewBg: 'linear-gradient(135deg, rgba(var(--axis-500), 0.22) 0%, rgba(14, 165, 233, 0.16) 100%)',
+    previewBorder: 'rgba(var(--axis-400), 0.45)'
+  },
+  {
+    id: 'linear',
+    name: 'Linear Minimal',
+    tagline: 'Clean low-noise craft',
+    badge: 'Focus',
+    previewBg: 'linear-gradient(135deg, rgba(148, 163, 184, 0.16) 0%, rgba(100, 116, 139, 0.08) 100%)',
+    previewBorder: 'rgba(148, 163, 184, 0.5)'
+  },
+  {
+    id: 'vibrant',
+    name: 'Vibrant Studio',
+    tagline: 'Expressive & tactile',
+    badge: 'Energy',
+    previewBg: 'linear-gradient(135deg, rgba(var(--axis-600), 0.28) 0%, rgba(236, 72, 153, 0.20) 100%)',
+    previewBorder: 'rgba(var(--axis-600), 0.7)'
+  }
+];
+
+export const UI_ACCENT_PRESETS = [
+  {
+    id: 'violet',
+    name: 'AXIS Violet',
+    swatchHex: '#7c3aed',
+    confettiColors: ['#7c3aed', '#a78bfa', '#c4b5fd']
+  },
+  {
+    id: 'ocean',
+    name: 'Ocean Blue',
+    swatchHex: '#0284c7',
+    confettiColors: ['#0284c7', '#38bdf8', '#7dd3fc']
+  },
+  {
+    id: 'emerald',
+    name: 'Emerald Mint',
+    swatchHex: '#059669',
+    confettiColors: ['#059669', '#34d399', '#6ee7b7']
+  },
+  {
+    id: 'coral',
+    name: 'Coral Rose',
+    swatchHex: '#e11d48',
+    confettiColors: ['#e11d48', '#fb7185', '#fda4af']
+  },
+  {
+    id: 'amber',
+    name: 'Amber Glow',
+    swatchHex: '#d97706',
+    confettiColors: ['#d97706', '#fbbf24', '#fde68a']
+  }
+];
+
+const STYLE_BY_ID = new Map(UI_STYLE_PRESETS.map((s) => [s.id, s]));
+const ACCENT_BY_ID = new Map(UI_ACCENT_PRESETS.map((a) => [a.id, a]));
+const lastKpiValues = new Map();
+
+function readStorage(key, fallback = '') {
+  try {
+    if (typeof localStorage === 'undefined') return fallback;
+    const val = localStorage.getItem(key);
+    return val === null ? fallback : val;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(key, String(value));
+  } catch (e) {}
+}
+
+export function getActiveUiStyle() {
+  const saved = readStorage(STORAGE_STYLE_KEY, 'glass');
+  return STYLE_BY_ID.has(saved) ? saved : 'glass';
+}
+
+export function getActiveUiAccent() {
+  const saved = readStorage(STORAGE_ACCENT_KEY, 'violet');
+  return ACCENT_BY_ID.has(saved) ? saved : 'violet';
+}
+
+export function isConfettiEnabled() {
+  return readStorage(STORAGE_CONFETTI_KEY, '1') !== '0';
+}
+
+function isReducedMotionPreferred() {
+  try {
+    return Boolean(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  } catch (e) {
+    return false;
+  }
+}
+
+export function applyUiStudioPreferences() {
+  const styleId = getActiveUiStyle();
+  const accentId = getActiveUiAccent();
+  const confettiOn = isConfettiEnabled();
+  const styleObj = STYLE_BY_ID.get(styleId) || UI_STYLE_PRESETS[0];
+  const accentObj = ACCENT_BY_ID.get(accentId) || UI_ACCENT_PRESETS[0];
+
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.setAttribute('data-ui-style', styleId);
+    document.documentElement.setAttribute('data-ui-accent', accentId);
+  }
+
+  if (typeof document === 'undefined') {
+    return { styleId, accentId, confettiOn };
+  }
+
+  const labelEl = document.getElementById('uiStudioActiveLabel');
+  if (labelEl) {
+    labelEl.textContent = `${styleObj.name} • ${accentObj.name}`;
+  }
+
+  const btnTooltip = `Theme Studio: ${styleObj.name} • ${accentObj.name}`;
+  for (const id of ['uiStudioBtn', 'authUiStudioBtn']) {
+    const btn = document.getElementById(id);
+    if (!btn) continue;
+    btn.title = btnTooltip;
+    btn.setAttribute('aria-label', btnTooltip);
+  }
+
+  const styleGrid = document.getElementById('uiStudioStyleGrid');
+  if (styleGrid) {
+    styleGrid.innerHTML = UI_STYLE_PRESETS.map((item) => {
+      const isActive = item.id === styleId;
+      const cls = isActive
+        ? 'border-axis-500 bg-axis-50/90 dark:bg-axis-950/60 text-axis-800 dark:text-axis-200 ring-2 ring-axis-500/35 shadow-sm'
+        : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-800/70 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200';
+      return `<button type="button" data-ui-style-id="${escapeHtml(item.id)}" onclick="event.stopPropagation(); selectUiStyle('${escapeHtml(item.id)}')" class="p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col gap-1.5 ${cls}">
+        <div class="w-full h-9 rounded-lg border flex items-center justify-between px-2" style="background:${item.previewBg}; border-color:${item.previewBorder};">
+          <div class="flex items-center gap-1">
+            <span class="w-3 h-3 rounded-sm bg-white/85 dark:bg-slate-900/75 shadow-sm"></span>
+            <span class="w-5 h-1.5 rounded-full bg-slate-700/40 dark:bg-white/45"></span>
+          </div>
+          <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-white/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-200">${escapeHtml(item.badge)}</span>
+        </div>
+        <div>
+          <div class="text-[11px] font-bold leading-tight">${escapeHtml(item.name)}</div>
+          <div class="text-[9.5px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">${escapeHtml(item.tagline)}</div>
+        </div>
+      </button>`;
+    }).join('');
+  }
+
+  const accentGrid = document.getElementById('uiStudioAccentGrid');
+  if (accentGrid) {
+    accentGrid.innerHTML = UI_ACCENT_PRESETS.map((item) => {
+      const isActive = item.id === accentId;
+      const cls = isActive
+        ? 'border-axis-500 bg-axis-50/90 dark:bg-axis-950/60 text-slate-900 dark:text-white ring-2 ring-axis-500/35'
+        : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-800/70 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300';
+      return `<button type="button" data-ui-accent-id="${escapeHtml(item.id)}" onclick="event.stopPropagation(); selectUiAccent('${escapeHtml(item.id)}')" title="${escapeHtml(item.name)}" class="px-2 py-2 rounded-xl border transition cursor-pointer flex flex-col items-center gap-1.5 ${cls}">
+        <span class="w-5 h-5 rounded-full shadow-sm flex items-center justify-center text-[10px] font-extrabold text-white ring-2 ring-white dark:ring-slate-900" style="background:${escapeHtml(item.swatchHex)}">${isActive ? '✓' : ''}</span>
+        <span class="text-[9.5px] font-bold truncate max-w-full">${escapeHtml(item.name.split(' ')[0])}</span>
+      </button>`;
+    }).join('');
+  }
+
+  const confettiBtn = document.getElementById('uiStudioConfettiBtn');
+  if (confettiBtn) {
+    confettiBtn.textContent = confettiOn ? 'Confetti: On' : 'Confetti: Off';
+    confettiBtn.setAttribute('aria-pressed', confettiOn ? 'true' : 'false');
+    confettiBtn.className = confettiOn
+      ? 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-axis-50 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300 border border-axis-200 dark:border-axis-800 transition cursor-pointer'
+      : 'px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition cursor-pointer';
+  }
+
+  return { styleId, accentId, confettiOn };
+}
+
+function positionUiStudioPopover(triggerEl) {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  const pop = document.getElementById('uiStudioPopover');
+  if (!pop || !triggerEl?.getBoundingClientRect) return;
+
+  const rect = triggerEl.getBoundingClientRect();
+  const popWidth = Math.min(356, Math.max(268, window.innerWidth - 24));
+  const preferredLeft = rect.right - popWidth;
+  const left = Math.max(12, Math.min(preferredLeft, window.innerWidth - popWidth - 12));
+
+  pop.style.width = `${popWidth}px`;
+  pop.style.left = `${left}px`;
+  pop.style.top = `${Math.round(rect.bottom + 10)}px`;
+
+  const popHeight = pop.offsetHeight || 420;
+  if (rect.bottom + 10 + popHeight > window.innerHeight - 12) {
+    pop.style.top = `${Math.max(12, window.innerHeight - popHeight - 12)}px`;
+  }
+}
+
+export function closeUiStudioPopover() {
+  if (typeof document === 'undefined') return;
+  const pop = document.getElementById('uiStudioPopover');
+  if (pop) pop.classList.add('hidden');
+  for (const id of ['uiStudioBtn', 'authUiStudioBtn']) {
+    const btn = document.getElementById(id);
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+}
+
+function toggleUiStudioPopover(event, source = 'header') {
+  if (event?.stopPropagation) event.stopPropagation();
+  if (typeof document === 'undefined') return;
+
+  const pop = document.getElementById('uiStudioPopover');
+  if (!pop) return;
+
+  window.closeBrandDoodlePopover?.();
+  const lp = document.getElementById('liveVisitorsPopover');
+  if (lp) lp.classList.add('hidden');
+  const pp = document.getElementById('profilePopover');
+  if (pp) pp.classList.add('hidden');
+
+  if (!pop.classList.contains('hidden')) {
+    closeUiStudioPopover();
+    return;
+  }
+
+  applyUiStudioPreferences();
+  pop.classList.remove('hidden', 'ui-popover-enter');
+  try {
+    void pop.offsetWidth;
+  } catch (e) {}
+  pop.classList.add('ui-popover-enter');
+
+  const fallbackBtnId = source === 'auth' ? 'authUiStudioBtn' : 'uiStudioBtn';
+  const triggerEl = event?.currentTarget || document.getElementById(fallbackBtnId);
+  if (triggerEl) {
+    positionUiStudioPopover(triggerEl);
+    triggerEl.setAttribute('aria-expanded', 'true');
+  }
+}
+
+function selectUiStyle(styleId) {
+  if (!STYLE_BY_ID.has(styleId)) return;
+  writeStorage(STORAGE_STYLE_KEY, styleId);
+  applyUiStudioPreferences();
+}
+
+function selectUiAccent(accentId) {
+  if (!ACCENT_BY_ID.has(accentId)) return;
+  writeStorage(STORAGE_ACCENT_KEY, accentId);
+  applyUiStudioPreferences();
+}
+
+function toggleUiConfetti() {
+  const next = !isConfettiEnabled();
+  writeStorage(STORAGE_CONFETTI_KEY, next ? '1' : '0');
+  applyUiStudioPreferences();
+}
+
+function resetUiStudioDefaults() {
+  writeStorage(STORAGE_STYLE_KEY, 'glass');
+  writeStorage(STORAGE_ACCENT_KEY, 'violet');
+  writeStorage(STORAGE_CONFETTI_KEY, '1');
+  applyUiStudioPreferences();
+}
+
+function formatCounterValue(val, decimals, suffix) {
+  const numStr = decimals > 0 ? Number(val).toFixed(decimals) : String(Math.round(Number(val)));
+  return `${numStr}${suffix || ''}`;
+}
+
+export function animateKpiCounters(container) {
+  if (!container || typeof container.querySelectorAll !== 'function') return;
+  const els = container.querySelectorAll('[data-kpi-key][data-kpi-value]');
+  if (!els || !els.length) return;
+
+  const canAnimate = typeof requestAnimationFrame === 'function' && !isReducedMotionPreferred();
+  els.forEach((el) => {
+    const key = el.getAttribute('data-kpi-key') || '';
+    const target = Number(el.getAttribute('data-kpi-value'));
+    const suffix = el.getAttribute('data-kpi-suffix') || '';
+    const decimals = Math.max(0, Number(el.getAttribute('data-kpi-decimals')) || 0);
+    if (Number.isNaN(target)) return;
+
+    const prev = lastKpiValues.has(key) ? lastKpiValues.get(key) : null;
+    lastKpiValues.set(key, target);
+
+    if (!canAnimate || prev === target || target === 0) {
+      el.textContent = formatCounterValue(target, decimals, suffix);
+      return;
+    }
+
+    const from = prev !== null ? prev : 0;
+    const duration = 480;
+    const startTs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    el.textContent = formatCounterValue(from, decimals, suffix);
+
+    const step = (nowTs) => {
+      const elapsed = Math.max(0, (nowTs || Date.now()) - startTs);
+      const t = Math.min(1, elapsed / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const current = from + (target - from) * eased;
+      el.textContent = formatCounterValue(t >= 1 ? target : current, decimals, suffix);
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+export function celebrateTaskCompletion(options = {}) {
+  const force = Boolean(options?.force);
+  if (!force && !isConfettiEnabled()) return false;
+  if (isReducedMotionPreferred()) return false;
+  if (typeof window === 'undefined' || typeof window.confetti !== 'function') return false;
+
+  const accent = ACCENT_BY_ID.get(getActiveUiAccent()) || UI_ACCENT_PRESETS[0];
+  const colors = [...accent.confettiColors, '#10b981', '#fbbf24'];
+
+  try {
+    window.confetti({
+      particleCount: 44,
+      spread: 60,
+      startVelocity: 32,
+      ticks: 135,
+      zIndex: 9999,
+      colors,
+      angle: 60,
+      origin: { x: 0.22, y: 0.72 }
+    });
+    window.confetti({
+      particleCount: 44,
+      spread: 60,
+      startVelocity: 32,
+      ticks: 135,
+      zIndex: 9999,
+      colors,
+      angle: 120,
+      origin: { x: 0.78, y: 0.72 }
+    });
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function testUiConfetti() {
+  celebrateTaskCompletion({ force: true });
+}
+
+if (typeof window !== 'undefined') {
+  window.toggleUiStudioPopover = toggleUiStudioPopover;
+  window.closeUiStudioPopover = closeUiStudioPopover;
+  window.selectUiStyle = selectUiStyle;
+  window.selectUiAccent = selectUiAccent;
+  window.toggleUiConfetti = toggleUiConfetti;
+  window.resetUiStudioDefaults = resetUiStudioDefaults;
+  window.animateKpiCounters = animateKpiCounters;
+  window.celebrateTaskCompletion = celebrateTaskCompletion;
+  window.testUiConfetti = testUiConfetti;
+  window.applyUiStudioPreferences = applyUiStudioPreferences;
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => applyUiStudioPreferences());
+  } else {
+    applyUiStudioPreferences();
+  }
+
+  document.addEventListener('click', (e) => {
+    const pop = document.getElementById('uiStudioPopover');
+    if (!pop || pop.classList.contains('hidden')) return;
+    const headerBtn = document.getElementById('uiStudioBtn');
+    const authBtn = document.getElementById('authUiStudioBtn');
+    const t = e.target;
+    if (pop.contains(t) || headerBtn?.contains(t) || authBtn?.contains(t)) {
+      return;
+    }
+    closeUiStudioPopover();
+  });
+}

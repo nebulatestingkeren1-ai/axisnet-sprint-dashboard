@@ -1140,6 +1140,7 @@ function toggleBrandDoodlePopover(event, source = 'header') {
   const pop = document.getElementById('brandDoodlePopover');
   if (!pop) return;
 
+  window.closeUiStudioPopover?.();
   const lp = document.getElementById('liveVisitorsPopover');
   if (lp) lp.classList.add('hidden');
   const pp = document.getElementById('profilePopover');

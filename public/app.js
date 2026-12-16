@@ -2004,6 +2004,7 @@ function renderLivePresence() {
 window.toggleLivePopover = function(e) {
   e.stopPropagation();
   window.closeBrandDoodlePopover?.();
+  window.closeUiStudioPopover?.();
   const pp = document.getElementById('profilePopover');
   if (pp) pp.classList.add('hidden');
   const lp = document.getElementById('liveVisitorsPopover');
@@ -2013,6 +2014,7 @@ window.toggleLivePopover = function(e) {
 window.toggleProfilePopover = function(e) {
   e.stopPropagation();
   window.closeBrandDoodlePopover?.();
+  window.closeUiStudioPopover?.();
   const lp = document.getElementById('liveVisitorsPopover');
   if (lp) lp.classList.add('hidden');
   const pp = document.getElementById('profilePopover');
@@ -3609,7 +3611,15 @@ window.switchTab = function(tab) {
   ['dashboard', 'backlog', 'finished', 'releases', 'accounts'].forEach(t => {
     const view = document.getElementById(`view-${t}`);
     const btn = document.getElementById(`tab-btn-${t}`);
-    if (view) view.classList.toggle('hidden', t !== tab);
+    if (view) {
+      const wasHidden = view.classList.contains('hidden');
+      view.classList.toggle('hidden', t !== tab);
+      if (t === tab && wasHidden && view.classList) {
+        view.classList.remove('ui-view-enter');
+        try { void view.offsetWidth; } catch (e) {}
+        view.classList.add('ui-view-enter');
+      }
+    }
     if (btn) {
       if (t === 'accounts' && !isAdmin()) {
         btn.classList.add('hidden');
@@ -3747,27 +3757,28 @@ function renderDashboard() {
   const pendingDeploy = filteredFinished.filter(item => item.deploymentStatus !== 'Done').length;
 
   const kpis = [
-    { drill: 'backlog', title: 'TOTAL BACKLOG ITEMS', value: filteredBacklog.length, sub: 'Klik untuk buka Sprint Backlog ↗', icon: 'layers', accent: 'text-axis-600 dark:text-axis-400', bg: 'bg-axis-50 dark:bg-axis-950/50' },
-    { drill: 'points', title: 'TOTAL STORY POINTS', value: totalCommitted, sub: 'FE, BE & QA Capacity', icon: 'zap', accent: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-50 dark:bg-blue-950/50' },
-    { drill: 'completed', title: 'COMPLETED POINTS', value: totalCompleted, sub: `${doneTasksCount} tasks selesai di Deploy`, icon: 'circle-check', accent: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/50' },
-    { drill: 'rate', title: 'COMPLETION RATE', value: `${overallRate.toFixed(1)}%`, sub: `${doneTasksCount} dari ${totalScopeTasks} total tasks selesai`, icon: 'trending-up', accent: 'text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-950/50' },
-    { drill: 'blockers', title: 'CRITICAL BLOCKERS', value: blockers.length, sub: 'Klik untuk filter Hold/Blocker ↗', icon: 'octagon-alert', accent: blockers.length > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600', bg: blockers.length > 0 ? 'bg-rose-50 dark:bg-rose-950/50' : 'bg-slate-100 dark:bg-slate-800' },
-    { drill: 'pendingDeploy', title: 'PENDING DEPLOYMENT', value: pendingDeploy, sub: 'Klik untuk cek Deploy Items ↗', icon: 'rocket', accent: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-50 dark:bg-amber-950/50' }
+    { drill: 'backlog', title: 'TOTAL BACKLOG ITEMS', value: filteredBacklog.length, rawNum: filteredBacklog.length, suffix: '', decimals: 0, sub: 'Klik untuk buka Sprint Backlog ↗', icon: 'layers', accent: 'text-axis-600 dark:text-axis-400', bg: 'bg-axis-50 dark:bg-axis-950/50' },
+    { drill: 'points', title: 'TOTAL STORY POINTS', value: totalCommitted, rawNum: totalCommitted, suffix: '', decimals: 0, sub: 'FE, BE & QA Capacity', icon: 'zap', accent: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-50 dark:bg-blue-950/50' },
+    { drill: 'completed', title: 'COMPLETED POINTS', value: totalCompleted, rawNum: totalCompleted, suffix: '', decimals: 0, sub: `${doneTasksCount} tasks selesai di Deploy`, icon: 'circle-check', accent: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/50' },
+    { drill: 'rate', title: 'COMPLETION RATE', value: `${overallRate.toFixed(1)}%`, rawNum: Number(overallRate.toFixed(1)), suffix: '%', decimals: 1, sub: `${doneTasksCount} dari ${totalScopeTasks} total tasks selesai`, icon: 'trending-up', accent: 'text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-950/50' },
+    { drill: 'blockers', title: 'CRITICAL BLOCKERS', value: blockers.length, rawNum: blockers.length, suffix: '', decimals: 0, sub: 'Klik untuk filter Hold/Blocker ↗', icon: 'octagon-alert', accent: blockers.length > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600', bg: blockers.length > 0 ? 'bg-rose-50 dark:bg-rose-950/50' : 'bg-slate-100 dark:bg-slate-800' },
+    { drill: 'pendingDeploy', title: 'PENDING DEPLOYMENT', value: pendingDeploy, rawNum: pendingDeploy, suffix: '', decimals: 0, sub: 'Klik untuk cek Deploy Items ↗', icon: 'rocket', accent: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-50 dark:bg-amber-950/50' }
   ];
 
   const kpiContainer = document.getElementById('kpiCardsContainer');
   if (kpiContainer) {
-    kpiContainer.innerHTML = kpis.map(k => `
-      <div data-kpi-drill="${k.drill}" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-axis-300 dark:hover:border-axis-700 transition-all cursor-pointer">
+    kpiContainer.innerHTML = kpis.map((k, idx) => `
+      <div data-kpi-drill="${k.drill}" style="--kpi-idx:${idx}" class="kpi-card bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm hover:shadow-md hover:border-axis-300 dark:hover:border-axis-700 transition-all cursor-pointer">
         <div class="flex items-center justify-between gap-2">
           <span class="text-[11px] font-bold tracking-wider uppercase text-slate-500 dark:text-slate-400">${k.title}</span>
-          <div class="w-8 h-8 rounded-xl ${k.bg} ${k.accent} flex items-center justify-center shrink-0">
+          <div class="kpi-icon w-8 h-8 rounded-xl ${k.bg} ${k.accent} flex items-center justify-center shrink-0">
             <i data-lucide="${k.icon}" class="w-4 h-4"></i>
           </div>
         </div>
-        <div class="mt-2.5 text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">${k.value}</div>
+        <div class="kpi-value mt-2.5 text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white" data-kpi-key="${k.drill}" data-kpi-value="${k.rawNum}" data-kpi-suffix="${k.suffix}" data-kpi-decimals="${k.decimals}">${k.value}</div>
         <div class="mt-1 text-xs text-slate-500 dark:text-slate-400">${k.sub}</div>
       </div>`).join('');
+    window.animateKpiCounters?.(kpiContainer);
   }
 
   const discBody = document.getElementById('disciplineTableBody');
@@ -4754,6 +4765,7 @@ window.moveBacklogToFinished = async function(id, triggeredByDoneStatus = false,
     delete lastSavedNotes[id];
     await recordActivity('DEPLOY', item.jiraKey || item.sprint, item.name, `menyelesaikan task (Done) & memindahkan ke Deploy Items${isFe ? ' + Release Items' : ''}`);
     indicateSaved();
+    window.celebrateTaskCompletion?.();
 
     const toastMsg = triggeredByDoneStatus
       ? `Status "Done" -> "${item.name}" otomatis dipindah ke Deploy Items${isFe ? ' & Release Items (FE)' : ''}.`
@@ -4866,6 +4878,9 @@ window.updateFinishedField = async function(id, field, value) {
       await recordActivity('UPDATE', prevItem.jiraKey || prevItem.sprint, prevItem.name, `mengubah ${label}: "${oldVal || '-'}" -> "${value || '-'}"`);
     }
     indicateSaved();
+    if (field === 'deploymentStatus' && value === 'Done' && String(oldVal) !== 'Done') {
+      window.celebrateTaskCompletion?.();
+    }
   } catch (e) {
     console.error('updateFinishedField error:', e);
     if (prevItem) prevItem[field] = oldVal;
@@ -6191,6 +6206,7 @@ document.addEventListener('keydown', (e) => {
     closeStoredItemsModal();
     closeConfirmModal();
     window.closeBrandDoodlePopover?.();
+    window.closeUiStudioPopover?.();
     const lp = document.getElementById('liveVisitorsPopover');
     if (lp) lp.classList.add('hidden');
     const pp = document.getElementById('profilePopover');
