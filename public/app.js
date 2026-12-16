@@ -637,23 +637,23 @@ function renderFigmaCell(item, canEditFigma) {
             <span class="truncate">Buka Figma</span>
             <i data-lucide="external-link" class="w-3 h-3 shrink-0"></i>
           </a>
-          ${canEditFigma ? `<button type="button" data-figma-edit-id="${escapeAttr(item.id)}" class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-pink-600 dark:hover:text-pink-300 cursor-pointer shrink-0 transition" title="Edit link Figma"><i data-lucide="pencil" class="w-3 h-3"></i></button>` : ''}
+          ${canEditFigma ? `<button type="button" data-figma-edit-id="${escapeAttr(item.id)}" aria-label="Edit link Figma untuk ${escapeAttr(item.name)}" class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-pink-700 dark:hover:text-pink-300 cursor-pointer shrink-0 transition" title="Edit link Figma"><i data-lucide="pencil" class="w-3 h-3"></i></button>` : ''}
         </div>`;
     } else if (isEditing) {
       urlHtml = `
         <div class="mt-1.5 flex items-center gap-1">
-          <input type="url" data-figma-url-input="${escapeAttr(item.id)}" value="${escapeAttr(item.figmaUrl || '')}" placeholder="https://figma.com/..." class="w-full min-w-[115px] px-2 py-1 rounded-lg text-[11px] bg-slate-50 dark:bg-slate-800 border border-pink-200 dark:border-pink-800/70 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-pink-500" />
-          <button type="button" data-figma-save-id="${escapeAttr(item.id)}" class="p-1 rounded-lg bg-pink-600 hover:bg-pink-700 text-white cursor-pointer shrink-0 transition" title="Simpan link Figma"><i data-lucide="circle-check" class="w-3.5 h-3.5"></i></button>
-          ${url ? `<button type="button" data-figma-cancel-id="${escapeAttr(item.id)}" class="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 cursor-pointer shrink-0 transition" title="Batal edit link"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>` : ''}
+          <input type="url" data-figma-url-input="${escapeAttr(item.id)}" aria-label="Link URL Figma untuk ${escapeAttr(item.name)}" value="${escapeAttr(item.figmaUrl || '')}" placeholder="https://figma.com/..." class="w-full min-w-[115px] px-2 py-1 rounded-lg text-[11px] bg-slate-50 dark:bg-slate-800 border border-pink-200 dark:border-pink-800/70 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-pink-500" />
+          <button type="button" data-figma-save-id="${escapeAttr(item.id)}" aria-label="Simpan link Figma untuk ${escapeAttr(item.name)}" class="p-1 rounded-lg bg-pink-700 hover:bg-pink-800 text-white cursor-pointer shrink-0 transition" title="Simpan link Figma"><i data-lucide="circle-check" class="w-3.5 h-3.5"></i></button>
+          ${url ? `<button type="button" data-figma-cancel-id="${escapeAttr(item.id)}" aria-label="Batal edit link Figma untuk ${escapeAttr(item.name)}" class="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer shrink-0 transition" title="Batal edit link"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>` : ''}
         </div>`;
     } else {
-      urlHtml = `<div class="mt-1 text-[10px] text-slate-400 italic">Link belum diisi</div>`;
+      urlHtml = `<div class="mt-1 text-[11px] text-slate-500 dark:text-slate-400 italic">Link belum diisi</div>`;
     }
   }
 
   return `
-    <select ${canEditFigma ? '' : 'disabled'} data-figma-status-id="${escapeAttr(item.id)}"
-      class="inline-select w-full px-2 py-1 rounded-lg text-xs font-semibold border cursor-pointer focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed ${selectCls}">
+    <select ${canEditFigma ? '' : 'disabled'} data-figma-status-id="${escapeAttr(item.id)}" aria-label="Status Figma untuk ${escapeAttr(item.name)}"
+      class="inline-select w-full px-2 py-1 rounded-lg text-xs font-semibold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-axis-500 disabled:opacity-75 disabled:cursor-not-allowed ${selectCls}">
       <option value="no_need" ${!needed ? 'selected' : ''}>No Need</option>
       <option value="need" ${needed ? 'selected' : ''}>Need</option>
     </select>
@@ -1384,6 +1384,7 @@ function renderPendingScreen(profileArg) {
     } else {
       avatarEl.textContent = getInitials(displayName);
       avatarEl.classList.remove('hidden');
+      photoEl.removeAttribute('src');
       photoEl.classList.add('hidden');
     }
   }
@@ -1769,7 +1770,10 @@ function updateHeaderForUser() {
   } else if (avatarEl) {
     avatarEl.textContent = initials;
     avatarEl.classList.remove('hidden');
-    if (photoEl) photoEl.classList.add('hidden');
+    if (photoEl) {
+      photoEl.removeAttribute('src');
+      photoEl.classList.add('hidden');
+    }
   }
   if (nameEl) nameEl.textContent = name;
   if (popName) popName.textContent = name;
@@ -1964,37 +1968,37 @@ function renderLivePresence() {
   if (countEl) countEl.textContent = `${active.length} Live`;
   if (popCountEl) popCountEl.textContent = `${active.length} online now`;
 
-  const colors = ['bg-axis-600', 'bg-emerald-600', 'bg-blue-600', 'bg-amber-600', 'bg-rose-600', 'bg-cyan-600'];
+  const colors = ['bg-axis-600', 'bg-emerald-700', 'bg-sky-700', 'bg-amber-700', 'bg-rose-700', 'bg-cyan-700'];
   if (stackEl) {
     stackEl.innerHTML = active.slice(0, 4).map((v, i) => {
       const initials = getInitials(v.displayName || v.email || 'U');
       const safePhoto = sanitizeHttpUrl(v.photoURL);
       if (safePhoto) {
-        return `<img src="${escapeAttr(safePhoto)}" alt="${escapeAttr(v.displayName || v.email)}" class="w-5 h-5 rounded-full object-cover ring-2 ring-white dark:ring-slate-900" title="${escapeHtml(v.displayName || v.email)}" />`;
+        return `<img src="${escapeAttr(safePhoto)}" alt="${escapeAttr(v.displayName || v.email)}" loading="lazy" referrerpolicy="no-referrer" class="w-5 h-5 rounded-full object-cover ring-2 ring-[#1e1338] dark:ring-[#130d24]" title="${escapeHtml(v.displayName || v.email)}" />`;
       }
-      return `<span class="w-5 h-5 rounded-full ${colors[i % colors.length]} text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-slate-900" title="${escapeHtml(v.displayName || v.email)}">${initials}</span>`;
-    }).join('') + (active.length > 4 ? `<span class="w-5 h-5 rounded-full bg-slate-700 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-slate-900">+${active.length - 4}</span>` : '');
+      return `<span class="w-5 h-5 rounded-full ${colors[i % colors.length]} text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-[#1e1338] dark:ring-[#130d24]" title="${escapeHtml(v.displayName || v.email)}">${initials}</span>`;
+    }).join('') + (active.length > 4 ? `<span class="w-5 h-5 rounded-full bg-slate-700 text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-[#1e1338] dark:ring-[#130d24]">+${active.length - 4}</span>` : '');
   }
 
   if (listEl) {
     if (active.length === 0) {
-      listEl.innerHTML = `<div class="px-3 py-4 text-center text-xs text-slate-400">No active visitors right now.</div>`;
+      listEl.innerHTML = `<div class="px-3 py-4 text-center text-xs text-slate-500 dark:text-slate-400">No active visitors right now.</div>`;
     } else {
       listEl.innerHTML = active.map((v, idx) => {
         const name = v.displayName || v.email;
         const role = normalizeRole(v.role);
         const safePhoto = sanitizeHttpUrl(v.photoURL);
         const avatar = safePhoto
-          ? `<img src="${escapeAttr(safePhoto)}" alt="" class="w-8 h-8 rounded-xl object-cover shrink-0" />`
+          ? `<img src="${escapeAttr(safePhoto)}" alt="${escapeAttr(name)}" loading="lazy" referrerpolicy="no-referrer" class="w-8 h-8 rounded-xl object-cover shrink-0" />`
           : `<span class="w-8 h-8 rounded-xl ${colors[idx % colors.length]} text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">${getInitials(name)}</span>`;
         return `
           <div class="flex items-center gap-3 px-3 py-2.5">
             ${avatar}
             <div class="min-w-0 flex-1">
               <div class="text-xs font-bold text-slate-900 dark:text-white truncate">${escapeHtml(name)}</div>
-              <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${getRoleLabel(role)} • ${getTabDisplayName(v.activeTab)}</div>
+              <div class="text-[11px] text-slate-600 dark:text-slate-400 truncate">${getRoleLabel(role)} • ${getTabDisplayName(v.activeTab)}</div>
             </div>
-            <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+            <span class="w-2 h-2 rounded-full bg-emerald-600 shrink-0"></span>
           </div>`;
       }).join('');
     }
@@ -2082,7 +2086,7 @@ window.updateAdminBadgesAndLists = function() {
   const pendingListEl = document.getElementById('adminPendingList');
   if (pendingListEl) {
     if (pendingUsers.length === 0) {
-      pendingListEl.innerHTML = `<div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 text-xs text-slate-400 text-center">Tidak ada pendaftaran akun baru yang menunggu approval.</div>`;
+      pendingListEl.innerHTML = `<div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 text-xs text-slate-500 dark:text-slate-400 text-center">Tidak ada pendaftaran akun baru yang menunggu approval.</div>`;
     } else {
       pendingListEl.innerHTML = pendingUsers.map(u => {
         const safePhoto = sanitizeHttpUrl(u.photoURL);
@@ -2090,20 +2094,20 @@ window.updateAdminBadgesAndLists = function() {
         return `
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60">
           <div class="flex items-center gap-3">
-            ${safePhoto ? `<img src="${escapeAttr(safePhoto)}" alt="" class="w-9 h-9 rounded-xl object-cover shrink-0" />` : ''}
+            ${safePhoto ? `<img src="${escapeAttr(safePhoto)}" alt="${escapeAttr(labelName)}" loading="lazy" referrerpolicy="no-referrer" class="w-9 h-9 rounded-xl object-cover shrink-0" />` : ''}
             <div>
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-xs font-bold text-slate-900 dark:text-white">${escapeHtml(labelName)}</span>
                 ${getProviderBadgeHtml(u.authProvider, true)}
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300">Default: Dev</span>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300">Default: Dev</span>
               </div>
-              <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(u.email)}</div>
+              <div class="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">${escapeHtml(u.email)}</div>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
-            <button data-admin-action="approve" data-email="${escapeAttr(u.email)}" data-role="dev" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white cursor-pointer transition">✓ Approve as Dev</button>
-            <button data-admin-action="approve" data-email="${escapeAttr(u.email)}" data-role="ao" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer transition">Assign AO</button>
-            <button data-admin-action="reject" data-email="${escapeAttr(u.email)}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-100 hover:bg-rose-200 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 cursor-pointer transition">Reject</button>
+            <button data-admin-action="approve" data-email="${escapeAttr(u.email)}" data-role="dev" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-700 hover:bg-teal-800 text-white cursor-pointer transition">✓ Approve as Dev</button>
+            <button data-admin-action="approve" data-email="${escapeAttr(u.email)}" data-role="ao" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-700 hover:bg-sky-800 text-white cursor-pointer transition">Assign AO</button>
+            <button data-admin-action="reject" data-email="${escapeAttr(u.email)}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-100 hover:bg-rose-200 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 cursor-pointer transition">Reject</button>
           </div>
         </div>`;
       }).join('');
@@ -2122,7 +2126,7 @@ window.updateAdminBadgesAndLists = function() {
   const approvedListEl = document.getElementById('adminApprovedList');
   if (approvedListEl) {
     if (filteredApproved.length === 0) {
-      approvedListEl.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">Tidak ada akun yang cocok dengan filter.</div>`;
+      approvedListEl.innerHTML = `<div class="p-6 text-center text-xs text-slate-500 dark:text-slate-400">Tidak ada akun yang cocok dengan filter.</div>`;
     } else {
       approvedListEl.innerHTML = filteredApproved.map(u => {
         const isSelf = u.email === currentUserProfile?.email;
@@ -2133,36 +2137,36 @@ window.updateAdminBadgesAndLists = function() {
         const roleBadgeStyle = uRole === 'admin'
           ? 'bg-axis-100 text-axis-800 dark:bg-axis-950/70 dark:text-axis-300 border-axis-200 dark:border-axis-800'
           : uRole === 'ao'
-          ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300 border-blue-200 dark:border-blue-800'
+          ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300 border-sky-200 dark:border-sky-800'
           : 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300 border-teal-200 dark:border-teal-800';
         const emailBadge = u.approvalEmailStatus === 'sent'
-          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300" title="${u.approvalEmailSentAt ? `Terkirim ${formatDateShort(u.approvalEmailSentAt)}` : 'Notifikasi terkirim'}">✉️ Notif Terkirim</span>`
+          ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300" title="${u.approvalEmailSentAt ? `Terkirim ${formatDateShort(u.approvalEmailSentAt)}` : 'Notifikasi terkirim'}">✉️ Notif Terkirim</span>`
           : u.approvalEmailStatus === 'failed'
-          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" title="${escapeAttr(u.approvalEmailError || 'Gagal mengirim email notifikasi')}">⚠️ Notif Gagal</span>`
+          ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" title="${escapeAttr(u.approvalEmailError || 'Gagal mengirim email notifikasi')}">⚠️ Notif Gagal</span>`
           : '';
         return `
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition">
             <div class="flex items-center gap-3">
-              ${safePhoto ? `<img src="${escapeAttr(safePhoto)}" alt="" class="w-9 h-9 rounded-xl object-cover shrink-0" />` : ''}
+              ${safePhoto ? `<img src="${escapeAttr(safePhoto)}" alt="${escapeAttr(labelName)}" loading="lazy" referrerpolicy="no-referrer" class="w-9 h-9 rounded-xl object-cover shrink-0" />` : ''}
               <div>
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">${escapeHtml(labelName)}</span>
-                  ${isSelf ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-axis-600 text-white">You</span>' : ''}
+                  ${isSelf ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-axis-600 text-white">You</span>' : ''}
                   ${getProviderBadgeHtml(u.authProvider, false)}
-                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${roleBadgeStyle}">${getRoleLabel(uRole)}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${roleBadgeStyle}">${getRoleLabel(uRole)}</span>
                   ${emailBadge}
                 </div>
-                <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(u.email)}</div>
-                <div class="text-[10px] text-slate-400 mt-1">
-                  Last login: <span class="font-medium text-slate-600 dark:text-slate-300">${formatDateShort(u.lastLoginAt)}</span>
-                  ${remDays !== null ? ` • Sesi tersisa: <span class="font-semibold text-emerald-600 dark:text-emerald-400">${remDays} hari</span>` : ''}
+                <div class="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">${escapeHtml(u.email)}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  Last login: <span class="font-medium text-slate-700 dark:text-slate-300">${formatDateShort(u.lastLoginAt)}</span>
+                  ${remDays !== null ? ` • Sesi tersisa: <span class="font-mono font-semibold text-emerald-700 dark:text-emerald-400">${remDays} hari</span>` : ''}
                 </div>
               </div>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <div class="flex items-center gap-1.5">
-                <span class="text-[11px] font-semibold text-slate-400">Role:</span>
-                <select data-admin-role-email="${escapeAttr(u.email)}" ${isSelf ? 'disabled' : ''} class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500 cursor-pointer disabled:opacity-60">
+                <span class="text-[11px] font-semibold text-slate-600 dark:text-slate-400">Role:</span>
+                <select data-admin-role-email="${escapeAttr(u.email)}" aria-label="Role untuk ${escapeAttr(labelName)}" ${isSelf ? 'disabled' : ''} class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500 cursor-pointer disabled:opacity-60">
                   <option value="dev" ${uRole === 'dev' ? 'selected' : ''}>Dev (Category, Dev, Pt, Notes)</option>
                   <option value="ao" ${uRole === 'ao' ? 'selected' : ''}>AO (Edit Sprint Backlog &amp; All Tabs)</option>
                   <option value="admin" ${uRole === 'admin' ? 'selected' : ''}>Admin (PM)</option>
@@ -2170,8 +2174,8 @@ window.updateAdminBadgesAndLists = function() {
               </div>
               ${!isSelf ? `
                 <button data-admin-action="resend-email" data-email="${escapeAttr(u.email)}" class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-axis-50 hover:bg-axis-100 text-axis-700 dark:bg-axis-950/50 dark:text-axis-300 border border-axis-200 dark:border-axis-800 cursor-pointer" title="Kirim / kirim ulang notifikasi email persetujuan">Kirim Notif</button>
-                <button data-admin-action="relogin" data-email="${escapeAttr(u.email)}" class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800 cursor-pointer" title="Paksa login ulang">Force Re-login</button>
-                <button data-admin-action="reject" data-email="${escapeAttr(u.email)}" class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400 border border-rose-200 dark:border-rose-800 cursor-pointer">Revoke</button>
+                <button data-admin-action="relogin" data-email="${escapeAttr(u.email)}" class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800 cursor-pointer" title="Paksa login ulang">Force Re-login</button>
+                <button data-admin-action="reject" data-email="${escapeAttr(u.email)}" class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800 cursor-pointer">Revoke</button>
               ` : ''}
             </div>
           </div>`;
@@ -2760,17 +2764,17 @@ function renderSprintScheduleModalList() {
         <div class="flex items-center gap-2">
           <span class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">${escapeHtml(sp.name)}</span>
           ${sp.isActive
-            ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-axis-600 text-white">SPRINT AKTIF</span>'
-            : `<button type="button" data-sprint-action="activate" data-id="${escapeAttr(sp.id)}" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-700 hover:bg-axis-100 text-slate-600 dark:text-slate-300 cursor-pointer">Set Aktif</button>`}
+            ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-axis-600 text-white">SPRINT AKTIF</span>'
+            : `<button type="button" data-sprint-action="activate" data-id="${escapeAttr(sp.id)}" class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-axis-100 dark:hover:bg-axis-950/60 text-slate-700 dark:text-slate-200 cursor-pointer">Set Aktif</button>`}
         </div>
-        <div class="text-[11px] text-slate-500 mt-0.5">${formatSprintDateIndo(sp.startDate)} – ${formatSprintDateIndo(sp.endDate)}</div>
+        <div class="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">${formatSprintDateIndo(sp.startDate)} – ${formatSprintDateIndo(sp.endDate)}</div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <input type="date" value="${escapeAttr(sp.startDate || '')}" data-sprint-date="startDate" data-id="${escapeAttr(sp.id)}"
-          class="px-2.5 py-1 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:[color-scheme:dark]" />
-        <span class="text-slate-400">s/d</span>
-        <input type="date" value="${escapeAttr(sp.endDate || '')}" data-sprint-date="endDate" data-id="${escapeAttr(sp.id)}"
-          class="px-2.5 py-1 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:[color-scheme:dark]" />
+        <input type="date" value="${escapeAttr(sp.startDate || '')}" data-sprint-date="startDate" data-id="${escapeAttr(sp.id)}" aria-label="Tanggal mulai ${escapeAttr(sp.name)}"
+          class="px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500 dark:[color-scheme:dark]" />
+        <span class="text-slate-500 dark:text-slate-400 text-xs">s/d</span>
+        <input type="date" value="${escapeAttr(sp.endDate || '')}" data-sprint-date="endDate" data-id="${escapeAttr(sp.id)}" aria-label="Tanggal selesai ${escapeAttr(sp.name)}"
+          class="px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500 dark:[color-scheme:dark]" />
       </div>
     </div>
   `).join('');
@@ -3453,7 +3457,7 @@ window.openUiDesignerPicker = function(event, itemId, anchor = null) {
   opts.innerHTML = UI_DESIGNER_OPTIONS.map(designer => {
     const selected = (item.uiDesigner || 'N/A') === designer;
     return `
-      <button type="button" data-ui-choice="${escapeAttr(designer)}" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${selected ? 'bg-purple-600 text-white border-purple-600 shadow-sm' : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-purple-400'}">
+      <button type="button" data-ui-choice="${escapeAttr(designer)}" aria-pressed="${selected ? 'true' : 'false'}" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${selected ? 'bg-axis-600 text-white border-axis-600 shadow-sm' : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-axis-500'}">
         ${designer === 'N/A' ? 'N/A' : `🎨 ${escapeHtml(designer)}`}
       </button>`;
   }).join('');
@@ -3623,12 +3627,15 @@ window.switchTab = function(tab) {
     if (btn) {
       if (t === 'accounts' && !isAdmin()) {
         btn.classList.add('hidden');
+        btn.removeAttribute('aria-current');
         return;
       }
       if (t === tab) {
-        btn.className = 'tab-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-axis-600 text-white shadow-sm shadow-axis-600/20 transition cursor-pointer whitespace-nowrap';
+        btn.className = 'tab-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-axis-600 text-white shadow-sm transition cursor-pointer whitespace-nowrap';
+        btn.setAttribute('aria-current', 'page');
       } else {
-        btn.className = 'tab-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer whitespace-nowrap';
+        btn.className = 'tab-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer whitespace-nowrap';
+        btn.removeAttribute('aria-current');
       }
     }
   });
@@ -3757,27 +3764,27 @@ function renderDashboard() {
   const pendingDeploy = filteredFinished.filter(item => item.deploymentStatus !== 'Done').length;
 
   const kpis = [
-    { drill: 'backlog', title: 'TOTAL BACKLOG ITEMS', value: filteredBacklog.length, rawNum: filteredBacklog.length, suffix: '', decimals: 0, sub: 'Klik untuk buka Sprint Backlog ↗', icon: 'layers', accent: 'text-axis-600 dark:text-axis-400', bg: 'bg-axis-50 dark:bg-axis-950/50' },
-    { drill: 'points', title: 'TOTAL STORY POINTS', value: totalCommitted, rawNum: totalCommitted, suffix: '', decimals: 0, sub: 'FE, BE & QA Capacity', icon: 'zap', accent: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-50 dark:bg-blue-950/50' },
-    { drill: 'completed', title: 'COMPLETED POINTS', value: totalCompleted, rawNum: totalCompleted, suffix: '', decimals: 0, sub: `${doneTasksCount} tasks selesai di Deploy`, icon: 'circle-check', accent: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/50' },
-    { drill: 'rate', title: 'COMPLETION RATE', value: `${overallRate.toFixed(1)}%`, rawNum: Number(overallRate.toFixed(1)), suffix: '%', decimals: 1, sub: `${doneTasksCount} dari ${totalScopeTasks} total tasks selesai`, icon: 'trending-up', accent: 'text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-950/50' },
-    { drill: 'blockers', title: 'CRITICAL BLOCKERS', value: blockers.length, rawNum: blockers.length, suffix: '', decimals: 0, sub: 'Klik untuk filter Hold/Blocker ↗', icon: 'octagon-alert', accent: blockers.length > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600', bg: blockers.length > 0 ? 'bg-rose-50 dark:bg-rose-950/50' : 'bg-slate-100 dark:bg-slate-800' },
-    { drill: 'pendingDeploy', title: 'PENDING DEPLOYMENT', value: pendingDeploy, rawNum: pendingDeploy, suffix: '', decimals: 0, sub: 'Klik untuk cek Deploy Items ↗', icon: 'rocket', accent: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-50 dark:bg-amber-950/50' }
+    { drill: 'backlog', title: 'TOTAL BACKLOG ITEMS', value: filteredBacklog.length, rawNum: filteredBacklog.length, suffix: '', decimals: 0, sub: 'Klik untuk buka Sprint Backlog ↗', icon: 'layers', accent: 'text-axis-700 dark:text-axis-300', bg: 'bg-axis-50 dark:bg-axis-950/50' },
+    { drill: 'points', title: 'TOTAL STORY POINTS', value: totalCommitted, rawNum: totalCommitted, suffix: '', decimals: 0, sub: 'FE, BE & QA Capacity', icon: 'zap', accent: 'text-sky-700 dark:text-sky-400', bg: 'bg-sky-50 dark:bg-sky-950/50' },
+    { drill: 'completed', title: 'COMPLETED POINTS', value: totalCompleted, rawNum: totalCompleted, suffix: '', decimals: 0, sub: `${doneTasksCount} tasks selesai di Deploy`, icon: 'circle-check', accent: 'text-emerald-700 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/50' },
+    { drill: 'rate', title: 'COMPLETION RATE', value: `${overallRate.toFixed(1)}%`, rawNum: Number(overallRate.toFixed(1)), suffix: '%', decimals: 1, sub: `${doneTasksCount} dari ${totalScopeTasks} total tasks selesai`, icon: 'trending-up', accent: 'text-indigo-700 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-950/50' },
+    { drill: 'blockers', title: 'CRITICAL BLOCKERS', value: blockers.length, rawNum: blockers.length, suffix: '', decimals: 0, sub: 'Klik untuk filter Hold/Blocker ↗', icon: 'octagon-alert', accent: blockers.length > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300', bg: blockers.length > 0 ? 'bg-rose-50 dark:bg-rose-950/50' : 'bg-slate-100 dark:bg-slate-800' },
+    { drill: 'pendingDeploy', title: 'PENDING DEPLOYMENT', value: pendingDeploy, rawNum: pendingDeploy, suffix: '', decimals: 0, sub: 'Klik untuk cek Deploy Items ↗', icon: 'rocket', accent: 'text-amber-700 dark:text-amber-400', bg: 'bg-amber-50 dark:bg-amber-950/50' }
   ];
 
   const kpiContainer = document.getElementById('kpiCardsContainer');
   if (kpiContainer) {
     kpiContainer.innerHTML = kpis.map((k, idx) => `
-      <div data-kpi-drill="${k.drill}" style="--kpi-idx:${idx}" class="kpi-card bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm hover:shadow-md hover:border-axis-300 dark:hover:border-axis-700 transition-all cursor-pointer">
+      <button type="button" data-kpi-drill="${k.drill}" aria-label="${k.title}: ${k.value}. ${k.sub}" style="--kpi-idx:${idx}" class="kpi-card w-full text-left bg-white dark:bg-[#161d2e] rounded-2xl border border-slate-200 dark:border-slate-700/80 p-4 shadow-sm hover:border-axis-500 dark:hover:border-axis-400 transition-colors cursor-pointer">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[11px] font-bold tracking-wider uppercase text-slate-500 dark:text-slate-400">${k.title}</span>
+          <span class="text-[11px] font-bold tracking-wider uppercase text-slate-600 dark:text-slate-400">${k.title}</span>
           <div class="kpi-icon w-8 h-8 rounded-xl ${k.bg} ${k.accent} flex items-center justify-center shrink-0">
             <i data-lucide="${k.icon}" class="w-4 h-4"></i>
           </div>
         </div>
         <div class="kpi-value mt-2.5 text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white" data-kpi-key="${k.drill}" data-kpi-value="${k.rawNum}" data-kpi-suffix="${k.suffix}" data-kpi-decimals="${k.decimals}">${k.value}</div>
-        <div class="mt-1 text-xs text-slate-500 dark:text-slate-400">${k.sub}</div>
-      </div>`).join('');
+        <div class="mt-1 text-xs text-slate-600 dark:text-slate-400">${k.sub}</div>
+      </button>`).join('');
     window.animateKpiCounters?.(kpiContainer);
   }
 
@@ -3909,25 +3916,25 @@ function renderIndividualWorkload(items, finishedItems = []) {
     const pct = Math.round((s.totalTasks / maxTasks) * 100);
     const isHighLoad = s.activeTasks >= 4;
     return `
-      <div data-pic-card="${escapeAttr(s.name)}" class="p-3.5 rounded-2xl border ${isHighLoad ? 'border-amber-300 dark:border-amber-800/80 bg-amber-50/30 dark:bg-amber-950/15' : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30'} hover:border-axis-400 dark:hover:border-axis-500 cursor-pointer transition space-y-2">
+      <button type="button" data-pic-card="${escapeAttr(s.name)}" aria-label="Filter Sprint Backlog berdasarkan PIC ${escapeAttr(s.name)}" class="w-full text-left p-3.5 rounded-xl border ${isHighLoad ? 'border-amber-300 dark:border-amber-800/80 bg-amber-50/40 dark:bg-amber-950/20' : 'border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40'} hover:border-axis-500 dark:hover:border-axis-400 cursor-pointer transition space-y-2">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0">
-            <span class="w-7 h-7 rounded-xl bg-axis-600 text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">${getInitials(s.name)}</span>
+            <span class="w-7 h-7 rounded-lg bg-axis-600 text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">${getInitials(s.name)}</span>
             <div class="min-w-0">
               <div class="text-xs font-bold text-slate-900 dark:text-white truncate">${escapeHtml(s.name)}</div>
-              <span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold ${s.badge}">${s.disc}</span>
+              <span class="inline-block px-1.5 py-0.5 rounded text-[11px] font-bold ${s.badge}">${s.disc}</span>
             </div>
           </div>
-          ${isHighLoad ? '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 shrink-0">High Load</span>' : ''}
+          ${isHighLoad ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 shrink-0">High Load</span>' : ''}
         </div>
         <div class="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300 pt-1">
-          <span>Aktif: <strong class="text-blue-600 dark:text-blue-400">${s.activeTasks}</strong> • Done: <strong class="text-emerald-600 dark:text-emerald-400">${s.doneTasks}</strong></span>
-          <span class="font-extrabold text-slate-800 dark:text-slate-100">${s.totalPts} pts</span>
+          <span>Aktif: <strong class="font-mono text-sky-700 dark:text-sky-400">${s.activeTasks}</strong> • Done: <strong class="font-mono text-emerald-700 dark:text-emerald-400">${s.doneTasks}</strong></span>
+          <span class="font-mono font-extrabold text-slate-800 dark:text-slate-100">${s.totalPts} pts</span>
         </div>
         <div class="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-          <div class="h-full rounded-full ${isHighLoad ? 'bg-amber-500' : 'bg-axis-600'}" style="width: ${pct}%"></div>
+          <div class="h-full rounded-full ${isHighLoad ? 'bg-amber-600' : 'bg-axis-600'}" style="width: ${pct}%"></div>
         </div>
-      </div>`;
+      </button>`;
   }).join('');
 }
 
@@ -3948,18 +3955,18 @@ function renderRecentActivity() {
   if (!list) return;
 
   if (activityLogs.length === 0) {
-    list.innerHTML = `<div class="px-5 py-8 text-center text-xs text-slate-400">Belum ada aktivitas perubahan tercatat. Setiap edit status, point, PIC, atau notes akan otomatis muncul di sini.</div>`;
+    list.innerHTML = `<div class="px-5 py-8 text-center text-xs text-slate-500 dark:text-slate-400">Belum ada aktivitas perubahan tercatat. Setiap edit status, point, PIC, atau notes akan otomatis muncul di sini.</div>`;
     return;
   }
 
   const actionIcons = {
-    UPDATE: { icon: 'pen-line', cls: 'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400' },
-    NOTES: { icon: 'message-square', cls: 'bg-purple-50 text-purple-600 dark:bg-purple-950/60 dark:text-purple-400' },
-    DEPLOY: { icon: 'rocket', cls: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400' },
-    STORE: { icon: 'archive', cls: 'bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400' },
-    RESTORE: { icon: 'undo-2', cls: 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400' },
-    CARRY_OVER: { icon: 'forward', cls: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400' },
-    CREATE: { icon: 'circle-plus', cls: 'bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400' }
+    UPDATE: { icon: 'pen-line', cls: 'bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-400' },
+    NOTES: { icon: 'message-square', cls: 'bg-axis-50 text-axis-700 dark:bg-axis-950/60 dark:text-axis-300' },
+    DEPLOY: { icon: 'rocket', cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400' },
+    STORE: { icon: 'archive', cls: 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-400' },
+    RESTORE: { icon: 'undo-2', cls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400' },
+    CARRY_OVER: { icon: 'forward', cls: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300' },
+    CREATE: { icon: 'circle-plus', cls: 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-400' }
   };
 
   list.innerHTML = activityLogs.slice(0, 30).map(log => {
@@ -4015,15 +4022,15 @@ function renderCategoryBreakdown(items) {
   const tbody = document.getElementById('categoryTableBody');
   if (tbody) {
     tbody.innerHTML = rows.map(r => `
-      <tr data-drill-category="${escapeAttr(r.name)}" class="hover:bg-axis-50/60 dark:hover:bg-axis-950/30 cursor-pointer transition-colors" title="Klik untuk filter ${escapeAttr(r.name)}">
+      <tr data-drill-category="${escapeAttr(r.name)}" tabindex="0" role="button" aria-label="Filter Sprint Backlog berdasarkan kategori ${escapeAttr(r.name)}" class="hover:bg-axis-50/60 dark:hover:bg-axis-950/30 cursor-pointer transition-colors" title="Klik untuk filter ${escapeAttr(r.name)}">
         <td class="py-2 pr-2 font-semibold flex items-center gap-2">
           <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${r.color}"></span>
           <span>${r.name}</span>
         </td>
-        <td class="py-2 px-2 text-right font-bold">${r.count}</td>
-        <td class="py-2 px-2 text-right text-slate-500">${r.share.toFixed(1)}%</td>
-        <td class="py-2 px-2 text-right font-semibold">${r.pts}</td>
-        <td class="py-2 pl-2 text-slate-500 dark:text-slate-400 truncate max-w-[120px]">${r.focus}</td>
+        <td class="py-2 px-2 text-right font-mono font-bold">${r.count}</td>
+        <td class="py-2 px-2 text-right font-mono text-slate-600 dark:text-slate-400">${r.share.toFixed(1)}%</td>
+        <td class="py-2 px-2 text-right font-mono font-semibold">${r.pts}</td>
+        <td class="py-2 pl-2 text-slate-600 dark:text-slate-400 truncate max-w-[120px]">${r.focus}</td>
       </tr>`).join('');
   }
 
@@ -4075,21 +4082,24 @@ function renderStatusBreakdown(items, finishedItems = []) {
   const tbody = document.getElementById('statusTableBody');
   if (tbody) {
     tbody.innerHTML = rows.map(r => `
-      <tr data-drill-status="${escapeAttr(r.name)}" class="hover:bg-axis-50/60 dark:hover:bg-axis-950/30 cursor-pointer transition-colors" title="Klik untuk filter ${escapeAttr(r.name)}">
+      <tr data-drill-status="${escapeAttr(r.name)}" tabindex="0" role="button" aria-label="Filter Sprint Backlog berdasarkan status ${escapeAttr(r.name)}" class="hover:bg-axis-50/60 dark:hover:bg-axis-950/30 cursor-pointer transition-colors" title="Klik untuk filter ${escapeAttr(r.name)}">
         <td class="py-2 pr-2 font-semibold flex items-center gap-2">
           <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${r.color}"></span>
           <span>${r.name}</span>
         </td>
-        <td class="py-2 px-2 text-right font-bold">${r.count}</td>
-        <td class="py-2 px-2 text-right text-slate-500">${r.share.toFixed(1)}%</td>
-        <td class="py-2 px-2 text-right font-semibold">${r.pts}</td>
-        <td class="py-2 pl-2 text-slate-500 dark:text-slate-400 whitespace-nowrap">${r.phase}</td>
+        <td class="py-2 px-2 text-right font-mono font-bold">${r.count}</td>
+        <td class="py-2 px-2 text-right font-mono text-slate-600 dark:text-slate-400">${r.share.toFixed(1)}%</td>
+        <td class="py-2 px-2 text-right font-mono font-semibold">${r.pts}</td>
+        <td class="py-2 pl-2 text-slate-600 dark:text-slate-400 whitespace-nowrap">${r.phase}</td>
       </tr>`).join('');
   }
 
   const ctx = document.getElementById('statusChart');
   if (ctx && typeof Chart !== 'undefined') {
     if (statusChartInstance) statusChartInstance.destroy();
+    const isDarkTheme = document.documentElement.classList.contains('dark');
+    const tickColor = isDarkTheme ? '#cbd5e1' : '#334155';
+    const gridColor = isDarkTheme ? 'rgba(148,163,184,0.14)' : 'rgba(15,23,42,0.08)';
     statusChartInstance = new Chart(ctx, {
       type: 'bar',
       data: {
@@ -4108,8 +4118,8 @@ function renderStatusBreakdown(items, finishedItems = []) {
         },
         plugins: { legend: { display: false } },
         scales: {
-          x: { beginAtZero: true, ticks: { stepSize: 2, color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.12)' } },
-          y: { ticks: { color: '#94a3b8', font: { size: 11, weight: '600' } }, grid: { display: false } }
+          x: { beginAtZero: true, ticks: { stepSize: 2, color: tickColor, font: { size: 11 } }, grid: { color: gridColor } },
+          y: { ticks: { color: tickColor, font: { size: 11, weight: '600' } }, grid: { display: false } }
         }
       }
     });
@@ -4160,6 +4170,7 @@ function renderReleaseReadiness(items) {
 
   tbody.innerHTML =
     versionStages.map(s => calcRow(s.label, items.filter(s.filter), false, s.queuedFeCount)).join('') +
+    `<tr><td colspan="7" class="px-4 py-1.5 bg-slate-50/80 dark:bg-slate-800/40 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-y border-slate-100 dark:border-slate-800">Status Pipeline Deploy (Summary Terpisah)</td></tr>` +
     workflowStages.map(s => calcRow(s.label, items.filter(s.filter))).join('') +
     calcRow('TOTAL DEPLOY ITEMS', items, true);
 }
@@ -4171,7 +4182,7 @@ function renderBlockersWatchlist(blockers) {
   if (!tbody) return;
 
   if (blockers.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">🎉 No active blockers or Hold items in current scope!</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-500 dark:text-slate-400">🎉 No active blockers or Hold items in current scope!</td></tr>`;
     return;
   }
 
@@ -4179,9 +4190,9 @@ function renderBlockersWatchlist(blockers) {
     const isHold = item.overallStatus === 'Hold';
     const urgency = isHold
       ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300">🛑 PM Action</span>'
-      : '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300">⚠️ Blocker</span>';
+      : '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">⚠️ Blocker</span>';
     return `
-      <tr data-jump-backlog="${escapeAttr(item.id)}" class="hover:bg-axis-50/60 dark:hover:bg-axis-950/30 cursor-pointer transition-colors">
+      <tr data-jump-backlog="${escapeAttr(item.id)}" tabindex="0" role="button" aria-label="Buka item blocker ${escapeAttr(item.name)} di Sprint Backlog" class="hover:bg-axis-50/60 dark:hover:bg-axis-950/30 cursor-pointer transition-colors">
         <td class="px-4 py-3 whitespace-nowrap">${renderJiraLink(item.jiraKey)}</td>
         <td class="px-3 py-3 font-semibold text-slate-800 dark:text-slate-100 max-w-[200px] truncate" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</td>
         <td class="px-3 py-3 whitespace-nowrap text-slate-500">${escapeHtml(item.sprint || '—')}</td>
@@ -4244,10 +4255,10 @@ function renderDisciplineCell(item, ptsKey, devKey, statusKey) {
     <div class="space-y-1.5">
       <div class="flex items-center gap-1">
         <input type="number" min="0" max="50" value="${pts}" ${canEditPts ? '' : 'disabled'}
-          data-pts-id="${escapeAttr(item.id)}" data-pts-field="${ptsKey}"
-          class="w-11 px-1.5 py-0.5 rounded-md text-[11px] font-bold text-center bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-1 focus:ring-axis-500 disabled:opacity-70 disabled:cursor-not-allowed" title="Story Points" />
-        <select ${canEditSts ? '' : 'disabled'} data-select-id="${escapeAttr(item.id)}" data-select-field="${statusKey}"
-          class="inline-select flex-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border cursor-pointer focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed ${statusColors[status] || statusColors['N/A']}">
+          data-pts-id="${escapeAttr(item.id)}" data-pts-field="${ptsKey}" aria-label="Story points ${escapeAttr(ptsKey.replace('Pts', ''))} untuk ${escapeAttr(item.name)}"
+          class="w-11 px-1.5 py-0.5 rounded-md text-[11px] font-mono font-bold text-center bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500 disabled:opacity-70 disabled:cursor-not-allowed" title="Story Points" />
+        <select ${canEditSts ? '' : 'disabled'} data-select-id="${escapeAttr(item.id)}" data-select-field="${statusKey}" aria-label="Status ${escapeAttr(statusKey.replace('Status', ''))} untuk ${escapeAttr(item.name)}"
+          class="inline-select flex-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-axis-500 disabled:opacity-75 disabled:cursor-not-allowed ${statusColors[status] || statusColors['N/A']}">
           ${statuses.map(s => `<option value="${s}" ${status === s ? 'selected' : ''}>${s}</option>`).join('')}
         </select>
       </div>
@@ -4379,36 +4390,36 @@ function renderBacklogTable() {
   tbody.innerHTML = items.map((item, idx) => {
     const ui = item.uiDesigner || 'N/A';
     const uiBadgeCls = ui === 'Bimbim'
-      ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800'
+      ? 'bg-axis-50 text-axis-700 border-axis-200 dark:bg-axis-950/60 dark:text-axis-200 dark:border-axis-800'
       : ui === 'Insaan'
       ? 'bg-pink-50 text-pink-700 border-pink-200 dark:bg-pink-950/60 dark:text-pink-300 dark:border-pink-800'
-      : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
+      : 'bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
 
     const totalPts = getItemTotalPts(item);
     const isUnestimated = totalPts === 0 && hasAssignedDevelopers(item);
     const ptsBadge = isUnestimated
-      ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60 text-[10px] font-bold" title="Sudah ada PIC namun Story Points masih 0">⚠️ 0 pts • Unestimated</span>`
-      : `<span class="text-[10px] font-bold text-slate-400">${totalPts} pts</span>`;
+      ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-bold" title="Sudah ada PIC namun Story Points masih 0">⚠️ 0 pts • Unestimated</span>`
+      : `<span class="text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400">${totalPts} pts</span>`;
 
     return `
-      <tr id="backlog-row-${escapeAttr(item.id)}" class="group hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors align-top">
-        <td class="px-2.5 py-3 w-9 min-w-[2.25rem] max-w-[2.25rem] text-center font-semibold text-slate-400 sticky-no-col bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800">${idx + 1}</td>
-        <td class="px-3.5 py-3 sticky-col bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 md:border-r border-slate-100 dark:border-slate-800">
+      <tr id="backlog-row-${escapeAttr(item.id)}" class="group hover:bg-slate-50/80 dark:hover:bg-[#1c2538]/80 transition-colors align-top">
+        <td class="px-2.5 py-3 text-center font-semibold font-mono text-slate-500 dark:text-slate-400 sticky-no-col bg-white dark:bg-[#161d2e] group-hover:bg-slate-50 dark:group-hover:bg-[#1c2538]">${idx + 1}</td>
+        <td class="px-3.5 py-3 sticky-col bg-white dark:bg-[#161d2e] group-hover:bg-slate-50 dark:group-hover:bg-[#1c2538] md:border-r border-slate-100 dark:border-slate-800">
           <div class="font-semibold text-slate-900 dark:text-white leading-snug line-clamp-2" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
           <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
             ${item.jiraKey ? renderJiraLink(item.jiraKey) : ''}
-            ${item.isCarryOver ? `<span class="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[10px] font-bold" title="Carry over dari ${escapeAttr(item.carriedFromSprint || 'sprint sebelumnya')}">↪ Carry-over</span>` : ''}
+            ${item.isCarryOver ? `<span class="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-bold" title="Carry over dari ${escapeAttr(item.carriedFromSprint || 'sprint sebelumnya')}">↪ Carry-over</span>` : ''}
             ${ptsBadge}
           </div>
         </td>
         <td class="px-2.5 py-3 whitespace-nowrap">
           <div class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(item.sprint || '—')}</div>
-          <div class="text-[11px] text-slate-400">${escapeHtml(item.release || 'No Rel')}</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(item.release || 'No Rel')}</div>
         </td>
         <td class="px-2.5 py-3 whitespace-nowrap">
           ${canEditUi ? `
-            <button type="button" data-ui-picker-id="${escapeAttr(item.id)}"
-              class="px-2.5 py-1 rounded-lg text-xs font-semibold border cursor-pointer hover:ring-2 hover:ring-purple-400/50 transition ${uiBadgeCls}" title="Click to choose Bimbim / Insaan">
+            <button type="button" data-ui-picker-id="${escapeAttr(item.id)}" aria-label="Pilih UI Designer untuk ${escapeAttr(item.name)}"
+              class="px-2.5 py-1 rounded-lg text-xs font-semibold border cursor-pointer hover:ring-2 hover:ring-axis-400/50 transition ${uiBadgeCls}" title="Click to choose Bimbim / Insaan">
               ${ui === 'N/A' ? 'N/A ▾' : `🎨 ${escapeHtml(ui)} ▾`}
             </button>
           ` : `
@@ -4419,8 +4430,8 @@ function renderBacklogTable() {
         </td>
         <td class="px-2.5 py-3 align-top">${renderFigmaCell(item, canEditFigma)}</td>
         <td class="px-2.5 py-3 whitespace-nowrap">
-          <select ${canEditCat ? '' : 'disabled'} data-select-id="${escapeAttr(item.id)}" data-select-field="category"
-            class="inline-select px-2 py-1 rounded-lg text-xs font-medium bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed">
+          <select ${canEditCat ? '' : 'disabled'} data-select-id="${escapeAttr(item.id)}" data-select-field="category" aria-label="Category untuk ${escapeAttr(item.name)}"
+            class="inline-select px-2 py-1 rounded-lg text-xs font-medium bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-axis-500 disabled:opacity-75 disabled:cursor-not-allowed">
             ${categories.map(c => `<option value="${c}" ${(item.category || 'Uncategorized') === c ? 'selected' : ''}>${c}</option>`).join('')}
           </select>
         </td>
@@ -4428,37 +4439,37 @@ function renderBacklogTable() {
         <td class="px-2.5 py-3">${renderDisciplineCell(item, 'iosPts', 'iosDev', 'iosStatus')}</td>
         <td class="px-2.5 py-3">${renderDisciplineCell(item, 'bePts', 'beDev', 'beStatus')}</td>
         <td class="px-2.5 py-3">${renderDisciplineCell(item, 'qaPts', 'qaDev', 'qaStatus')}</td>
-        <td class="px-2.5 py-3 align-top backlog-notes-col sticky-col-right-notes bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800">
+        <td class="px-2.5 py-3 align-top backlog-notes-col sticky-col-right-notes bg-white dark:bg-[#161d2e] group-hover:bg-slate-50 dark:group-hover:bg-[#1c2538]">
           <div class="relative">
-            <textarea rows="${wideNotesCol ? 6 : 4}" maxlength="5000" ${canEditNotes ? '' : 'disabled'} data-backlog-note-id="${escapeAttr(item.id)}" placeholder="${canEditNotes ? 'Tulis update DS & blockers (auto-save)...' : 'No notes'}"
+            <textarea rows="${wideNotesCol ? 6 : 4}" maxlength="5000" ${canEditNotes ? '' : 'disabled'} data-backlog-note-id="${escapeAttr(item.id)}" aria-label="Standup Notes untuk ${escapeAttr(item.name)}" placeholder="${canEditNotes ? 'Tulis update DS & blockers (auto-save)...' : 'No notes'}"
               class="backlog-notes-textarea w-full px-2.5 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500 resize-y leading-relaxed disabled:opacity-80 disabled:cursor-not-allowed">${escapeHtml(item.notes || '')}</textarea>
             <div class="mt-1 flex items-center justify-between gap-1.5">
               <div class="flex items-center gap-1.5">
-                ${canEditNotes ? `<button type="button" data-note-stamp-id="${escapeAttr(item.id)}" class="px-1.5 py-0.5 rounded bg-axis-50 dark:bg-axis-950/60 hover:bg-axis-100 dark:hover:bg-axis-900/60 text-axis-700 dark:text-axis-300 border border-axis-200/70 dark:border-axis-800/70 text-[10px] font-bold cursor-pointer transition" title="Tambah tanggal DS hari ini (WIB)">+ DS</button>` : ''}
-                <span id="note-status-${escapeAttr(item.id)}" class="text-[9px] font-semibold text-emerald-600 dark:text-emerald-400"></span>
+                ${canEditNotes ? `<button type="button" data-note-stamp-id="${escapeAttr(item.id)}" aria-label="Tambah tanggal DS ke catatan ${escapeAttr(item.name)}" class="px-1.5 py-0.5 rounded bg-axis-50 dark:bg-axis-950/60 hover:bg-axis-100 dark:hover:bg-axis-900/60 text-axis-700 dark:text-axis-300 border border-axis-200/70 dark:border-axis-800/70 text-[11px] font-bold cursor-pointer transition" title="Tambah tanggal DS hari ini (WIB)">+ DS</button>` : ''}
+                <span id="note-status-${escapeAttr(item.id)}" class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400"></span>
               </div>
-              <button type="button" data-note-expand-id="${escapeAttr(item.id)}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-axis-600 dark:text-slate-400 dark:hover:text-axis-300 text-[10px] font-semibold cursor-pointer transition" title="Buka editor Standup Notes layar penuh">
+              <button type="button" data-note-expand-id="${escapeAttr(item.id)}" aria-label="Perbesar editor Standup Notes untuk ${escapeAttr(item.name)}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 hover:text-axis-600 dark:text-slate-300 dark:hover:text-axis-300 text-[11px] font-semibold cursor-pointer transition" title="Buka editor Standup Notes layar penuh">
                 <span>Perbesar</span>
               </button>
             </div>
           </div>
         </td>
-        <td class="px-2.5 py-3 w-[132px] min-w-[132px] max-w-[132px] whitespace-nowrap sticky-col-right-status bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800">
-          <select ${canEditOverall ? '' : 'disabled'} data-select-id="${escapeAttr(item.id)}" data-select-field="overallStatus"
-            class="inline-select w-full px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed ${overallColors[item.overallStatus] || overallColors['To Do']}">
+        <td class="px-2.5 py-3 whitespace-nowrap sticky-col-right-status bg-white dark:bg-[#161d2e] group-hover:bg-slate-50 dark:group-hover:bg-[#1c2538]">
+          <select ${canEditOverall ? '' : 'disabled'} data-select-id="${escapeAttr(item.id)}" data-select-field="overallStatus" aria-label="Overall Status untuk ${escapeAttr(item.name)}"
+            class="inline-select w-full px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-axis-500 disabled:opacity-75 disabled:cursor-not-allowed ${overallColors[item.overallStatus] || overallColors['To Do']}">
             ${overallStatuses.map(s => `<option value="${s}" ${(item.overallStatus || 'To Do') === s ? 'selected' : ''}>${s}</option>`).join('')}
           </select>
         </td>
-        <td class="px-2.5 py-3 w-[96px] min-w-[96px] max-w-[96px] text-right whitespace-nowrap sticky-col-right-actions bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800">
+        <td class="px-2.5 py-3 text-right whitespace-nowrap sticky-col-right-actions bg-white dark:bg-[#161d2e] group-hover:bg-slate-50 dark:group-hover:bg-[#1c2538]">
           ${canManageRows ? `
             <div class="inline-flex items-center gap-1">
-              <button type="button" data-action="edit-backlog" data-id="${escapeAttr(item.id)}" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-axis-600 cursor-pointer" title="Edit Full Details">
+              <button type="button" data-action="edit-backlog" data-id="${escapeAttr(item.id)}" aria-label="Edit ${escapeAttr(item.name)}" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-axis-600 dark:hover:text-axis-300 cursor-pointer" title="Edit Full Details">
                 <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
               </button>
-              <button type="button" data-action="move-deploy" data-id="${escapeAttr(item.id)}" class="p-1.5 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-slate-500 hover:text-emerald-600 cursor-pointer" title="Mark Done &amp; Move to Deploy Items">
+              <button type="button" data-action="move-deploy" data-id="${escapeAttr(item.id)}" aria-label="Pindahkan ${escapeAttr(item.name)} ke Deploy Items" class="p-1.5 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-400 cursor-pointer" title="Mark Done &amp; Move to Deploy Items">
                 <i data-lucide="rocket" class="w-3.5 h-3.5"></i>
               </button>
-              <button type="button" data-action="delete-backlog" data-id="${escapeAttr(item.id)}" class="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-500 hover:text-rose-600 cursor-pointer" title="Delete Item">
+              <button type="button" data-action="delete-backlog" data-id="${escapeAttr(item.id)}" aria-label="Hapus ${escapeAttr(item.name)}" class="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer" title="Delete Item">
                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
               </button>
             </div>
@@ -4503,27 +4514,36 @@ function renderBacklogKanban() {
       const totalPts = getItemTotalPts(item);
       return `
         <div ${canDrag ? `draggable="true" data-kanban-id="${escapeAttr(item.id)}"` : ''}
-          class="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-axis-400 dark:hover:border-axis-500 transition space-y-2.5 ${canDrag ? 'cursor-grab active:cursor-grabbing' : ''}">
+          class="p-3.5 rounded-xl bg-white dark:bg-[#161d2e] border border-slate-200 dark:border-slate-700/80 shadow-sm hover:border-axis-400 dark:hover:border-axis-500 transition space-y-2.5 ${canDrag ? 'cursor-grab active:cursor-grabbing' : ''}">
           <div class="flex items-center justify-between gap-1.5">
             <div class="flex items-center gap-1.5 flex-wrap">
-              ${item.jiraKey ? renderJiraLink(item.jiraKey) : '<span class="text-[10px] font-mono text-slate-400">NO-JIRA</span>'}
+              ${item.jiraKey ? renderJiraLink(item.jiraKey) : '<span class="text-[11px] font-mono text-slate-500 dark:text-slate-400">NO-JIRA</span>'}
               ${renderFigmaBadge(item)}
-              <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300">${escapeHtml(item.sprint || '—')}</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300">${escapeHtml(item.sprint || '—')}</span>
             </div>
-            <span class="text-[10px] font-extrabold ${totalPts === 0 && allPics.length > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}">${totalPts} pts</span>
+            <span class="text-[11px] font-mono font-extrabold ${totalPts === 0 && allPics.length > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'}">${totalPts} pts</span>
           </div>
           <div class="text-xs font-bold text-slate-900 dark:text-white leading-snug">${escapeHtml(item.name)}</div>
           ${item.notes ? `<div class="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/70 text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">${escapeHtml(item.notes)}</div>` : ''}
-          <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
-            <div class="flex flex-wrap gap-1">
-              ${allPics.slice(0, 4).map(p => `<span class="px-1.5 py-0.5 rounded bg-axis-50 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300 text-[10px] font-bold">${escapeHtml(p.name)}</span>`).join('') || '<span class="text-[10px] text-slate-400 italic">Unassigned</span>'}
-              ${allPics.length > 4 ? `<span class="text-[10px] font-bold text-slate-400">+${allPics.length - 4}</span>` : ''}
+          <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div class="flex flex-wrap gap-1 min-w-0">
+              ${allPics.slice(0, 4).map(p => `<span class="px-1.5 py-0.5 rounded bg-axis-50 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300 text-[11px] font-bold">${escapeHtml(p.name)}</span>`).join('') || '<span class="text-[11px] text-slate-500 dark:text-slate-400 italic">Unassigned</span>'}
+              ${allPics.length > 4 ? `<span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">+${allPics.length - 4}</span>` : ''}
             </div>
-            ${canEditAllTabs() ? `
-              <button type="button" data-action="edit-backlog" data-id="${escapeAttr(item.id)}" class="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-axis-600 cursor-pointer" title="Edit">
-                <i data-lucide="pencil" class="w-3 h-3"></i>
-              </button>
-            ` : ''}
+            <div class="flex items-center gap-1 shrink-0">
+              ${canDrag ? `
+                <select data-select-id="${escapeAttr(item.id)}" data-select-field="overallStatus" aria-label="Pindah status Kanban untuk ${escapeAttr(item.name)}"
+                  class="inline-select px-1.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-axis-500">
+                  ${['To Do', 'In Progress', 'Done', 'Hold'].map(s => `<option value="${s}" ${(item.overallStatus || 'To Do') === s ? 'selected' : ''}>${s}</option>`).join('')}
+                </select>
+              ` : ''}
+              <button type="button" data-note-expand-id="${escapeAttr(item.id)}" aria-label="Perbesar Standup Notes untuk ${escapeAttr(item.name)}" class="px-1.5 py-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-axis-600 dark:hover:text-axis-300 text-[11px] font-semibold cursor-pointer" title="Perbesar Standup Notes">Notes</button>
+              ${canEditAllTabs() ? `
+                <button type="button" data-action="edit-backlog" data-id="${escapeAttr(item.id)}" aria-label="Edit backlog ${escapeAttr(item.name)}" class="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-axis-600 dark:hover:text-axis-300 cursor-pointer" title="Edit">
+                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                </button>
+              ` : ''}
+            </div>
           </div>
         </div>`;
     }).join('') : `
@@ -4953,8 +4973,8 @@ function renderFinishedTable() {
     const isDone = item.deploymentStatus === 'Done';
     const canStoreNow = canEditDeploy && isDone;
     const storeBtnClass = canStoreNow
-      ? 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition cursor-pointer'
-      : 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-200/80 dark:border-slate-700/80 opacity-60 cursor-not-allowed';
+      ? 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm transition cursor-pointer'
+      : 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 opacity-75 cursor-not-allowed';
     const storeBtnTitle = !canEditDeploy
       ? 'Hanya Admin & AO yang dapat melakukan Store Item'
       : isDone
@@ -4963,14 +4983,14 @@ function renderFinishedTable() {
 
     return `
     <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-      <td class="px-4 py-3 text-center font-semibold text-slate-400">${idx + 1}</td>
+      <td class="px-4 py-3 text-center font-semibold font-mono text-slate-500 dark:text-slate-400">${idx + 1}</td>
       <td class="px-4 py-3 font-semibold text-slate-900 dark:text-white">${escapeHtml(item.name)}</td>
       <td class="px-4 py-3 whitespace-nowrap text-slate-600 dark:text-slate-300">${escapeHtml(item.sprint || '—')}</td>
       <td class="px-4 py-3 whitespace-nowrap font-semibold text-axis-600 dark:text-axis-400">${escapeHtml(item.release || '—')}</td>
       <td class="px-4 py-3 whitespace-nowrap">${renderJiraLink(item.jiraKey)}</td>
       <td class="px-4 py-3 whitespace-nowrap">
-        <select ${canEditDeploy ? '' : 'disabled'} data-deploy-select-id="${escapeAttr(item.id)}" data-deploy-select-field="deploymentStatus"
-          class="inline-select px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed ${deployColors[item.deploymentStatus] || deployColors['Waiting']}">
+        <select ${canEditDeploy ? '' : 'disabled'} data-deploy-select-id="${escapeAttr(item.id)}" data-deploy-select-field="deploymentStatus" aria-label="Status deployment untuk ${escapeAttr(item.name)}"
+          class="inline-select px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-axis-500 disabled:opacity-75 disabled:cursor-not-allowed ${deployColors[item.deploymentStatus] || deployColors['Waiting']}">
           <option value="Waiting" ${item.deploymentStatus === 'Waiting' ? 'selected' : ''}>Waiting</option>
           <option value="Regression Release" ${item.deploymentStatus === 'Regression Release' ? 'selected' : ''}>Regression Release</option>
           <option value="Done" ${item.deploymentStatus === 'Done' ? 'selected' : ''}>Done</option>
@@ -4978,12 +4998,12 @@ function renderFinishedTable() {
       </td>
       <td class="px-4 py-3 whitespace-nowrap">
         <input type="date" ${canEditDeploy ? '' : 'disabled'} value="${escapeHtml(item.deploymentDate || '')}"
-          data-deploy-date-id="${escapeAttr(item.id)}"
-          class="px-2.5 py-1 rounded-lg text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-1 focus:ring-axis-500 disabled:opacity-75 disabled:cursor-not-allowed dark:[color-scheme:dark]" />
+          data-deploy-date-id="${escapeAttr(item.id)}" aria-label="Tanggal deployment untuk ${escapeAttr(item.name)}"
+          class="px-2.5 py-1 rounded-lg text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500 disabled:opacity-75 disabled:cursor-not-allowed dark:[color-scheme:dark]" />
       </td>
       <td class="px-4 py-3 whitespace-nowrap">
-        <select ${canEditDeploy ? '' : 'disabled'} data-deploy-select-id="${escapeAttr(item.id)}" data-deploy-select-field="pentestStatus"
-          class="inline-select px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed ${pentestColors[item.pentestStatus] || pentestColors['Waiting']}">
+        <select ${canEditDeploy ? '' : 'disabled'} data-deploy-select-id="${escapeAttr(item.id)}" data-deploy-select-field="pentestStatus" aria-label="Status pentest untuk ${escapeAttr(item.name)}"
+          class="inline-select px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-axis-500 disabled:opacity-75 disabled:cursor-not-allowed ${pentestColors[item.pentestStatus] || pentestColors['Waiting']}">
           <option value="Waiting" ${item.pentestStatus === 'Waiting' ? 'selected' : ''}>Waiting</option>
           <option value="Done" ${item.pentestStatus === 'Done' ? 'selected' : ''}>Done</option>
           <option value="No Need" ${item.pentestStatus === 'No Need' ? 'selected' : ''}>No Need</option>
@@ -4997,13 +5017,13 @@ function renderFinishedTable() {
             <span>Store Item</span>
           </button>
           ${canEditDeploy ? `
-            <button type="button" data-action="restore-finished" data-id="${escapeAttr(item.id)}" class="p-1.5 rounded-lg hover:bg-amber-50 dark:hover:bg-amber-950/50 text-slate-500 hover:text-amber-600 cursor-pointer" title="Kembalikan ke Sprint Backlog">
+            <button type="button" data-action="restore-finished" data-id="${escapeAttr(item.id)}" aria-label="Kembalikan ${escapeAttr(item.name)} ke Sprint Backlog" class="p-1.5 rounded-lg hover:bg-amber-50 dark:hover:bg-amber-950/50 text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer" title="Kembalikan ke Sprint Backlog">
               <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
             </button>
-            <button type="button" data-action="edit-finished" data-id="${escapeAttr(item.id)}" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-axis-600 cursor-pointer" title="Edit">
+            <button type="button" data-action="edit-finished" data-id="${escapeAttr(item.id)}" aria-label="Edit deployment item ${escapeAttr(item.name)}" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-axis-600 dark:hover:text-axis-300 cursor-pointer" title="Edit">
               <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
             </button>
-            <button type="button" data-action="delete-finished" data-id="${escapeAttr(item.id)}" class="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-500 hover:text-rose-600 cursor-pointer" title="Delete">
+            <button type="button" data-action="delete-finished" data-id="${escapeAttr(item.id)}" aria-label="Hapus deployment item ${escapeAttr(item.name)}" class="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer" title="Delete">
               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
             </button>
           ` : ''}
@@ -5509,7 +5529,7 @@ function renderReleaseItemsView() {
         <td class="px-3 py-3">${devsHtml}</td>
         <td class="px-3 py-3 whitespace-nowrap text-xs text-slate-600 dark:text-slate-300">${escapeHtml(item.category || 'Uncategorized')}</td>
         <td class="px-3 py-3 whitespace-nowrap">
-          <select ${canEdit ? '' : 'disabled'} data-release-ver-id="${escapeAttr(item.id)}"
+          <select ${canEdit ? '' : 'disabled'} data-release-ver-id="${escapeAttr(item.id)}" aria-label="Versi release untuk ${escapeAttr(item.name)}"
             class="inline-select w-full px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-axis-50 dark:bg-axis-950/50 text-axis-800 dark:text-axis-200 border border-axis-200 dark:border-axis-800 cursor-pointer focus:outline-none focus:ring-2 focus:ring-axis-500 disabled:opacity-75 disabled:cursor-not-allowed">
             ${sortedVersionNames.map(v => {
               const meta = versionsList.find(rv => rv.version === v);
@@ -5518,16 +5538,16 @@ function renderReleaseItemsView() {
           </select>
         </td>
         <td class="px-3 py-3">
-          <input type="text" ${canEdit ? '' : 'disabled'} value="${escapeAttr(item.releaseNotes || '')}" data-release-note-id="${escapeAttr(item.id)}" placeholder="Catatan release..."
-            class="w-full px-2.5 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-1 focus:ring-axis-500 disabled:opacity-75" />
+          <input type="text" ${canEdit ? '' : 'disabled'} value="${escapeAttr(item.releaseNotes || '')}" data-release-note-id="${escapeAttr(item.id)}" aria-label="Catatan release untuk ${escapeAttr(item.name)}" placeholder="Catatan release..."
+            class="w-full px-2.5 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500 disabled:opacity-75" />
         </td>
         <td class="px-4 py-3 text-right whitespace-nowrap">
           ${canEdit ? `
-            <button type="button" data-action="remove-release" data-id="${escapeAttr(item.id)}" class="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-400 hover:text-rose-600 cursor-pointer" title="Hapus dari Release Items">
+            <button type="button" data-action="remove-release" data-id="${escapeAttr(item.id)}" aria-label="Hapus ${escapeAttr(item.name)} dari Release Items" class="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer" title="Hapus dari Release Items">
               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
             </button>
           ` : `
-            <span class="text-[10px] text-slate-400">View Only</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">View Only</span>
           `}
         </td>
       </tr>`;
@@ -5564,19 +5584,19 @@ function renderReleaseVersionModalList() {
   if (!container) return;
   const list = releaseVersions.length > 0 ? releaseVersions : INITIAL_RELEASE_VERSIONS;
   container.innerHTML = list.map(rv => `
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3.5 rounded-2xl border ${rv.isNextRelease ? 'bg-axis-50/70 dark:bg-axis-950/30 border-axis-300 dark:border-axis-700' : 'bg-white dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3.5 rounded-xl border ${rv.isNextRelease ? 'bg-axis-50/80 dark:bg-axis-950/35 border-axis-300 dark:border-axis-700' : 'bg-white dark:bg-[#161d2e] border-slate-200 dark:border-slate-700'}">
       <div>
         <div class="flex items-center gap-2">
           <span class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">${escapeHtml(rv.version)}</span>
           ${rv.isNextRelease
-            ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-axis-600 text-white">NEXT RELEASE DEFAULT</span>'
-            : `<button type="button" data-rel-action="default" data-id="${escapeAttr(rv.id)}" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-700 hover:bg-axis-100 text-slate-600 dark:text-slate-300 cursor-pointer">Jadikan Next Release</button>`}
+            ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-axis-600 text-white">NEXT RELEASE DEFAULT</span>'
+            : `<button type="button" data-rel-action="default" data-id="${escapeAttr(rv.id)}" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-axis-100 dark:hover:bg-axis-950/60 text-slate-700 dark:text-slate-200 cursor-pointer">Jadikan Next Release</button>`}
         </div>
-        <div class="text-[11px] text-slate-500 mt-0.5">Target: <strong>${escapeHtml(rv.targetMonth || 'Belum ditentukan')}</strong></div>
+        <div class="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">Target: <strong>${escapeHtml(rv.targetMonth || 'Belum ditentukan')}</strong></div>
       </div>
       <div class="flex items-center gap-2">
-        <input type="text" value="${escapeAttr(rv.targetMonth || '')}" placeholder="Target bulan..." data-rel-target-id="${escapeAttr(rv.id)}"
-          class="px-2.5 py-1 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700" />
+        <input type="text" value="${escapeAttr(rv.targetMonth || '')}" placeholder="Target bulan..." data-rel-target-id="${escapeAttr(rv.id)}" aria-label="Target bulan untuk ${escapeAttr(rv.version)}"
+          class="px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500" />
       </div>
     </div>
   `).join('');
@@ -6214,6 +6234,16 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
+  if (e.key === 'Enter' || e.key === ' ') {
+    const actTarget = e.target?.closest?.('[data-drill-category], [data-drill-status], [data-jump-backlog]');
+    const activeTag = (e.target?.tagName || '').toLowerCase();
+    if (actTarget && !['input', 'textarea', 'select', 'button', 'a'].includes(activeTag)) {
+      e.preventDefault();
+      actTarget.click();
+      return;
+    }
+  }
+
   const tag = (document.activeElement?.tagName || '').toLowerCase();
   const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select';
   if ((e.key === '/' && !isTyping) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')) {
@@ -6322,14 +6352,19 @@ document.addEventListener('click', (e) => {
   else if (action === 'restore-finished') restoreFinishedToBacklog(id);
   else if (action === 'edit-finished') openFinishedModal(id);
   else if (action === 'delete-finished') confirmDeleteFinished(id);
-  else if (action === 'remove-release') removeReleaseItem(id);
+  else if (action === 'remove-release') {
+    const relItem = releaseItems.find(r => r.id === id);
+    openConfirmModal('Hapus Release Item', `Hapus "${relItem?.name || 'item ini'}" dari daftar Release Items?`, 'Hapus', () => removeReleaseItem(id));
+  }
 
   const adminAct = target.getAttribute('data-admin-action');
   const email = target.getAttribute('data-email');
   if (adminAct === 'approve') approveUserWithRole(email, target.getAttribute('data-role') || 'dev');
-  else if (adminAct === 'reject') rejectUser(email);
-  else if (adminAct === 'relogin') forceUserRelogin(email);
-  else if (adminAct === 'resend-email') resendApprovalEmail(email);
+  else if (adminAct === 'reject') {
+    openConfirmModal('Tolak / Revoke Akses', `Tolak atau cabut akses dashboard untuk ${email}?`, 'Revoke', () => rejectUser(email));
+  } else if (adminAct === 'relogin') {
+    openConfirmModal('Paksa Login Ulang', `Paksa ${email} melakukan login ulang pada akses berikutnya?`, 'Paksa Re-login', () => forceUserRelogin(email));
+  } else if (adminAct === 'resend-email') resendApprovalEmail(email);
 
   if (target.getAttribute('data-sprint-action') === 'activate') {
     setActiveSprint(target.getAttribute('data-id'));

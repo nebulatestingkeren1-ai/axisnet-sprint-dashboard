@@ -1,5 +1,5 @@
 // =========================================================================
-// AXISNET UI STUDIO (Dynamic Theme Presets, Accents, KPI Count-Up & Confetti)
+// AXISNET UI STUDIO (Transit Line Finishes, AA Accents, KPI Count-Up & Confetti)
 // =========================================================================
 // Zero-dependency ES module loaded before app.js so visual presets and micro-
 // interactions initialize cleanly on both auth and dashboard screens.
@@ -20,27 +20,27 @@ function escapeHtml(str) {
 export const UI_STYLE_PRESETS = [
   {
     id: 'glass',
-    name: 'Glass Bento',
-    tagline: 'Frosted ambient SaaS',
-    badge: 'Sleek',
-    previewBg: 'linear-gradient(135deg, rgba(var(--axis-500), 0.22) 0%, rgba(14, 165, 233, 0.16) 100%)',
-    previewBorder: 'rgba(var(--axis-400), 0.45)'
+    name: 'Transit Line',
+    tagline: 'Daylight Porcelain',
+    badge: 'Default',
+    previewBg: 'linear-gradient(135deg, rgba(30, 19, 56, 0.92) 0%, rgba(var(--axis-600), 0.78) 100%)',
+    previewBorder: 'rgba(var(--axis-500), 0.5)'
   },
   {
     id: 'linear',
-    name: 'Linear Minimal',
-    tagline: 'Clean low-noise craft',
-    badge: 'Focus',
-    previewBg: 'linear-gradient(135deg, rgba(148, 163, 184, 0.16) 0%, rgba(100, 116, 139, 0.08) 100%)',
-    previewBorder: 'rgba(148, 163, 184, 0.5)'
+    name: 'Transit Hairline',
+    tagline: 'Flat low-noise',
+    badge: 'Flat',
+    previewBg: 'linear-gradient(135deg, rgba(148, 163, 184, 0.22) 0%, rgba(100, 116, 139, 0.10) 100%)',
+    previewBorder: 'rgba(148, 163, 184, 0.55)'
   },
   {
     id: 'vibrant',
-    name: 'Vibrant Studio',
-    tagline: 'Expressive & tactile',
-    badge: 'Energy',
-    previewBg: 'linear-gradient(135deg, rgba(var(--axis-600), 0.28) 0%, rgba(236, 72, 153, 0.20) 100%)',
-    previewBorder: 'rgba(var(--axis-600), 0.7)'
+    name: 'Transit Signal',
+    tagline: 'Plum-rail contrast',
+    badge: 'Bold',
+    previewBg: 'linear-gradient(135deg, rgba(var(--axis-600), 0.88) 0%, rgba(var(--axis-800), 0.92) 100%)',
+    previewBorder: 'rgba(var(--axis-600), 0.75)'
   }
 ];
 
@@ -48,32 +48,32 @@ export const UI_ACCENT_PRESETS = [
   {
     id: 'violet',
     name: 'AXIS Violet',
-    swatchHex: '#7c3aed',
-    confettiColors: ['#7c3aed', '#a78bfa', '#c4b5fd']
+    swatchHex: '#6d28d9',
+    confettiColors: ['#6d28d9', '#7c3aed', '#a78bfa']
   },
   {
     id: 'ocean',
     name: 'Ocean Blue',
-    swatchHex: '#0284c7',
-    confettiColors: ['#0284c7', '#38bdf8', '#7dd3fc']
+    swatchHex: '#0369a1',
+    confettiColors: ['#0369a1', '#0284c7', '#38bdf8']
   },
   {
     id: 'emerald',
     name: 'Emerald Mint',
-    swatchHex: '#059669',
-    confettiColors: ['#059669', '#34d399', '#6ee7b7']
+    swatchHex: '#047857',
+    confettiColors: ['#047857', '#059669', '#34d399']
   },
   {
     id: 'coral',
     name: 'Coral Rose',
-    swatchHex: '#e11d48',
-    confettiColors: ['#e11d48', '#fb7185', '#fda4af']
+    swatchHex: '#be123c',
+    confettiColors: ['#be123c', '#e11d48', '#fb7185']
   },
   {
     id: 'amber',
     name: 'Amber Glow',
-    swatchHex: '#d97706',
-    confettiColors: ['#d97706', '#fbbf24', '#fde68a']
+    swatchHex: '#b45309',
+    confettiColors: ['#b45309', '#d97706', '#fbbf24']
   }
 ];
 
@@ -108,8 +108,9 @@ export function getActiveUiAccent() {
   return ACCENT_BY_ID.has(saved) ? saved : 'violet';
 }
 
+// Opt-in by default so 10:30 WIB live standup screen-shares stay calm unless enabled
 export function isConfettiEnabled() {
-  return readStorage(STORAGE_CONFETTI_KEY, '1') !== '0';
+  return readStorage(STORAGE_CONFETTI_KEY, '0') === '1';
 }
 
 function isReducedMotionPreferred() {
@@ -154,19 +155,16 @@ export function applyUiStudioPreferences() {
     styleGrid.innerHTML = UI_STYLE_PRESETS.map((item) => {
       const isActive = item.id === styleId;
       const cls = isActive
-        ? 'border-axis-500 bg-axis-50/90 dark:bg-axis-950/60 text-axis-800 dark:text-axis-200 ring-2 ring-axis-500/35 shadow-sm'
-        : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-800/70 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200';
-      return `<button type="button" data-ui-style-id="${escapeHtml(item.id)}" onclick="event.stopPropagation(); selectUiStyle('${escapeHtml(item.id)}')" class="p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col gap-1.5 ${cls}">
-        <div class="w-full h-9 rounded-lg border flex items-center justify-between px-2" style="background:${item.previewBg}; border-color:${item.previewBorder};">
-          <div class="flex items-center gap-1">
-            <span class="w-3 h-3 rounded-sm bg-white/85 dark:bg-slate-900/75 shadow-sm"></span>
-            <span class="w-5 h-1.5 rounded-full bg-slate-700/40 dark:bg-white/45"></span>
-          </div>
-          <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-white/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-200">${escapeHtml(item.badge)}</span>
+        ? 'border-axis-600 bg-axis-50 dark:bg-axis-950/60 text-axis-800 dark:text-axis-200 ring-2 ring-axis-500/35 shadow-sm'
+        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100';
+      return `<button type="button" data-ui-style-id="${escapeHtml(item.id)}" onclick="event.stopPropagation(); selectUiStyle('${escapeHtml(item.id)}')" class="p-2 rounded-lg border text-left transition cursor-pointer flex flex-col gap-1.5 min-w-0 ${cls}">
+        <div class="w-full h-8 rounded-md border overflow-hidden flex items-center justify-between px-1.5 gap-1" style="background:${item.previewBg}; border-color:${item.previewBorder};">
+          <span class="w-2.5 h-2.5 rounded-sm bg-white/90 shrink-0" aria-hidden="true"></span>
+          <span class="px-1.5 py-0.5 rounded text-[11px] font-bold leading-none bg-white/95 dark:bg-slate-900/90 text-slate-800 dark:text-slate-100 truncate">${escapeHtml(item.badge)}</span>
         </div>
-        <div>
-          <div class="text-[11px] font-bold leading-tight">${escapeHtml(item.name)}</div>
-          <div class="text-[9.5px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">${escapeHtml(item.tagline)}</div>
+        <div class="min-w-0">
+          <div class="text-xs font-bold leading-tight truncate">${escapeHtml(item.name)}</div>
+          <div class="text-[11px] text-slate-600 dark:text-slate-400 leading-tight mt-0.5 truncate">${escapeHtml(item.tagline)}</div>
         </div>
       </button>`;
     }).join('');
@@ -177,11 +175,11 @@ export function applyUiStudioPreferences() {
     accentGrid.innerHTML = UI_ACCENT_PRESETS.map((item) => {
       const isActive = item.id === accentId;
       const cls = isActive
-        ? 'border-axis-500 bg-axis-50/90 dark:bg-axis-950/60 text-slate-900 dark:text-white ring-2 ring-axis-500/35'
-        : 'border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-800/70 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300';
-      return `<button type="button" data-ui-accent-id="${escapeHtml(item.id)}" onclick="event.stopPropagation(); selectUiAccent('${escapeHtml(item.id)}')" title="${escapeHtml(item.name)}" class="px-2 py-2 rounded-xl border transition cursor-pointer flex flex-col items-center gap-1.5 ${cls}">
-        <span class="w-5 h-5 rounded-full shadow-sm flex items-center justify-center text-[10px] font-extrabold text-white ring-2 ring-white dark:ring-slate-900" style="background:${escapeHtml(item.swatchHex)}">${isActive ? '✓' : ''}</span>
-        <span class="text-[9.5px] font-bold truncate max-w-full">${escapeHtml(item.name.split(' ')[0])}</span>
+        ? 'border-axis-600 bg-axis-50 dark:bg-axis-950/60 text-slate-900 dark:text-white ring-2 ring-axis-500/35'
+        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200';
+      return `<button type="button" data-ui-accent-id="${escapeHtml(item.id)}" onclick="event.stopPropagation(); selectUiAccent('${escapeHtml(item.id)}')" title="${escapeHtml(item.name)}" aria-label="Pilih aksen ${escapeHtml(item.name)}" class="px-1.5 py-2 rounded-lg border transition cursor-pointer flex flex-col items-center gap-1 min-w-0 ${cls}">
+        <span class="w-5 h-5 rounded-full shadow-sm flex items-center justify-center text-[11px] font-extrabold text-white ring-2 ring-white dark:ring-slate-900" style="background:${escapeHtml(item.swatchHex)}">${isActive ? '✓' : ''}</span>
+        <span class="text-[11px] font-bold truncate max-w-full">${escapeHtml(item.name.split(' ')[0])}</span>
       </button>`;
     }).join('');
   }
@@ -191,8 +189,8 @@ export function applyUiStudioPreferences() {
     confettiBtn.textContent = confettiOn ? 'Confetti: On' : 'Confetti: Off';
     confettiBtn.setAttribute('aria-pressed', confettiOn ? 'true' : 'false');
     confettiBtn.className = confettiOn
-      ? 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-axis-50 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300 border border-axis-200 dark:border-axis-800 transition cursor-pointer'
-      : 'px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition cursor-pointer';
+      ? 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-axis-50 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300 border border-axis-300 dark:border-axis-800 transition cursor-pointer'
+      : 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition cursor-pointer';
   }
 
   return { styleId, accentId, confettiOn };
@@ -201,9 +199,22 @@ export function applyUiStudioPreferences() {
 function positionUiStudioPopover(triggerEl) {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
   const pop = document.getElementById('uiStudioPopover');
-  if (!pop || !triggerEl?.getBoundingClientRect) return;
+  if (!pop) return;
 
-  const rect = triggerEl.getBoundingClientRect();
+  let rect = triggerEl?.getBoundingClientRect ? triggerEl.getBoundingClientRect() : null;
+  if (!rect || (rect.width === 0 && rect.height === 0)) {
+    const profileBtn = document.getElementById('profileBtn');
+    const profileRect = profileBtn?.getBoundingClientRect ? profileBtn.getBoundingClientRect() : null;
+    if (profileRect && (profileRect.width > 0 || profileRect.height > 0)) {
+      rect = profileRect;
+    } else {
+      rect = {
+        right: window.innerWidth - 16,
+        bottom: 56
+      };
+    }
+  }
+
   const popWidth = Math.min(356, Math.max(268, window.innerWidth - 24));
   const preferredLeft = rect.right - popWidth;
   const left = Math.max(12, Math.min(preferredLeft, window.innerWidth - popWidth - 12));
@@ -235,6 +246,9 @@ function toggleUiStudioPopover(event, source = 'header') {
   const pop = document.getElementById('uiStudioPopover');
   if (!pop) return;
 
+  const fallbackBtnId = source === 'auth' ? 'authUiStudioBtn' : 'uiStudioBtn';
+  const triggerEl = event?.currentTarget || document.getElementById(fallbackBtnId);
+
   window.closeBrandDoodlePopover?.();
   const lp = document.getElementById('liveVisitorsPopover');
   if (lp) lp.classList.add('hidden');
@@ -253,10 +267,8 @@ function toggleUiStudioPopover(event, source = 'header') {
   } catch (e) {}
   pop.classList.add('ui-popover-enter');
 
-  const fallbackBtnId = source === 'auth' ? 'authUiStudioBtn' : 'uiStudioBtn';
-  const triggerEl = event?.currentTarget || document.getElementById(fallbackBtnId);
+  positionUiStudioPopover(triggerEl);
   if (triggerEl) {
-    positionUiStudioPopover(triggerEl);
     triggerEl.setAttribute('aria-expanded', 'true');
   }
 }
@@ -282,7 +294,7 @@ function toggleUiConfetti() {
 function resetUiStudioDefaults() {
   writeStorage(STORAGE_STYLE_KEY, 'glass');
   writeStorage(STORAGE_ACCENT_KEY, 'violet');
-  writeStorage(STORAGE_CONFETTI_KEY, '1');
+  writeStorage(STORAGE_CONFETTI_KEY, '0');
   applyUiStudioPreferences();
 }
 
@@ -313,7 +325,7 @@ export function animateKpiCounters(container) {
     }
 
     const from = prev !== null ? prev : 0;
-    const duration = 480;
+    const duration = 240;
     const startTs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     el.textContent = formatCounterValue(from, decimals, suffix);
 
@@ -336,7 +348,7 @@ export function celebrateTaskCompletion(options = {}) {
   if (typeof window === 'undefined' || typeof window.confetti !== 'function') return false;
 
   const accent = ACCENT_BY_ID.get(getActiveUiAccent()) || UI_ACCENT_PRESETS[0];
-  const colors = [...accent.confettiColors, '#10b981', '#fbbf24'];
+  const colors = [...accent.confettiColors, '#047857', '#d97706'];
 
   try {
     window.confetti({

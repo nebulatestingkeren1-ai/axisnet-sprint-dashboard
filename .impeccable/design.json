@@ -1,0 +1,248 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T07:30:00Z",
+  "title": "Design System: AXISNET Sprint & Release Dashboard",
+  "extensions": {
+    "colorMeta": {
+      "plum-navy": {
+        "role": "primary",
+        "displayName": "AXIS Plum-Navy",
+        "canonical": "#1e1338",
+        "tonalRamp": ["#130d24", "#1e1338", "#2d1d52", "#3f2970", "#553894", "#7454b8", "#9e85d4", "#ddd4f2"]
+      },
+      "plum-abyss": {
+        "role": "primary",
+        "displayName": "AXIS Plum-Abyss",
+        "canonical": "#130d24",
+        "tonalRamp": ["#0b0716", "#130d24", "#1f153b", "#2e2057", "#43307a", "#614aa1", "#8c77c7", "#cfc6eb"]
+      },
+      "axis-violet": {
+        "role": "primary",
+        "displayName": "AXIS Transit Violet",
+        "canonical": "#6d28d9",
+        "tonalRamp": ["#2e1065", "#4c1d95", "#5b21b6", "#6d28d9", "#7c3aed", "#8b5cf6", "#c4b5fd", "#f5f3ff"]
+      },
+      "axis-violet-hover": {
+        "role": "primary",
+        "displayName": "AXIS Transit Violet Hover",
+        "canonical": "#5b21b6",
+        "tonalRamp": ["#2e1065", "#3b1776", "#4c1d95", "#5b21b6", "#6d28d9", "#8b5cf6", "#c4b5fd", "#ede9fe"]
+      },
+      "axis-violet-bright": {
+        "role": "primary",
+        "displayName": "AXIS Transit Violet Dark Focus",
+        "canonical": "#a78bfa",
+        "tonalRamp": ["#2e1065", "#4c1d95", "#6d28d9", "#7c3aed", "#8b5cf6", "#a78bfa", "#ddd6fe", "#f5f3ff"]
+      },
+      "ocean-sky": {
+        "role": "secondary",
+        "displayName": "Ocean Sky",
+        "canonical": "#0369a1",
+        "tonalRamp": ["#082f49", "#0c4a6e", "#075985", "#0369a1", "#0284c7", "#38bdf8", "#bae6fd", "#f0f9ff"]
+      },
+      "emerald-rail": {
+        "role": "secondary",
+        "displayName": "Emerald Rail",
+        "canonical": "#047857",
+        "tonalRamp": ["#022c22", "#064e3b", "#065f46", "#047857", "#059669", "#34d399", "#a7f3d0", "#ecfdf5"]
+      },
+      "coral-signal": {
+        "role": "secondary",
+        "displayName": "Coral Signal",
+        "canonical": "#be123c",
+        "tonalRamp": ["#4c0519", "#881337", "#9f1239", "#be123c", "#e11d48", "#fb7185", "#fecdd3", "#fff1f2"]
+      },
+      "amber-caution": {
+        "role": "secondary",
+        "displayName": "Amber Caution",
+        "canonical": "#b45309",
+        "tonalRamp": ["#451a03", "#78350f", "#92400e", "#b45309", "#d97706", "#fbbf24", "#fde68a", "#fffbeb"]
+      },
+      "canvas-porcelain": {
+        "role": "neutral",
+        "displayName": "Daylight Porcelain",
+        "canonical": "#f6f7f9",
+        "tonalRamp": ["#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#dfe4ec", "#eef2f6", "#f6f7f9"]
+      },
+      "canvas-obsidian": {
+        "role": "neutral",
+        "displayName": "Obsidian Night",
+        "canonical": "#0f1420",
+        "tonalRamp": ["#090c14", "#0f1420", "#161d2e", "#1e2638", "#27324a", "#475569", "#94a3b8", "#f1f5f9"]
+      },
+      "surface-white": {
+        "role": "neutral",
+        "displayName": "Pure White Surface",
+        "canonical": "#ffffff",
+        "tonalRamp": ["#475569", "#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f1f5f9", "#f8fafc", "#ffffff"]
+      },
+      "surface-obsidian": {
+        "role": "neutral",
+        "displayName": "Elevated Dark Surface",
+        "canonical": "#161d2e",
+        "tonalRamp": ["#0b0f18", "#0f1420", "#161d2e", "#1e2638", "#27324a", "#334155", "#64748b", "#cbd5e1"]
+      },
+      "border-hairline-light": {
+        "role": "neutral",
+        "displayName": "Light Slate Hairline",
+        "canonical": "#dfe4ec",
+        "tonalRamp": ["#1e293b", "#334155", "#64748b", "#94a3b8", "#cbd5e1", "#dfe4ec", "#eef2f6", "#f8fafc"]
+      },
+      "border-hairline-dark": {
+        "role": "neutral",
+        "displayName": "Dark Slate Hairline",
+        "canonical": "#27324a",
+        "tonalRamp": ["#0f1420", "#161d2e", "#1e2638", "#27324a", "#334155", "#475569", "#64748b", "#94a3b8"]
+      },
+      "ink-primary-light": {
+        "role": "neutral",
+        "displayName": "Ink Obsidian",
+        "canonical": "#0f172a",
+        "tonalRamp": ["#020617", "#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#e2e8f0"]
+      },
+      "ink-muted-light": {
+        "role": "neutral",
+        "displayName": "Slate Muted",
+        "canonical": "#475569",
+        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f1f5f9"]
+      },
+      "ink-primary-dark": {
+        "role": "neutral",
+        "displayName": "Moonlight Ink",
+        "canonical": "#f1f5f9",
+        "tonalRamp": ["#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f1f5f9"]
+      },
+      "ink-muted-dark": {
+        "role": "neutral",
+        "displayName": "Cool Muted",
+        "canonical": "#94a3b8",
+        "tonalRamp": ["#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#e2e8f0", "#f8fafc"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "KPI summary figures and hero metrics." },
+      "headline": { "displayName": "Headline", "purpose": "Modal titles, auth card headings, and major section headers." },
+      "title": { "displayName": "Title", "purpose": "Navigation tabs, card titles, and primary button labels." },
+      "body": { "displayName": "Body", "purpose": "Table cells, standup notes, modal form labels, and guidance copy." },
+      "label": { "displayName": "Label / Mono", "purpose": "Jira keys, transit stop codes, badges, and table column numbers." }
+    },
+    "shadows": [
+      { "name": "transit-card-low", "value": "0 1px 3px rgba(15, 23, 42, 0.06)", "purpose": "Default card containment edge in Transit Line finish (light mode)." },
+      { "name": "transit-card-dark", "value": "0 2px 8px rgba(0, 0, 0, 0.36)", "purpose": "Default card containment edge in Transit Line finish (dark mode)." },
+      { "name": "sticky-rail-divider", "value": "-8px 0 14px -8px rgba(15, 23, 42, 0.12)", "purpose": "Directional horizontal clip separator for scrolled backlog columns under pinned Notes/Status panes." },
+      { "name": "hairline-none", "value": "none", "purpose": "Zero-shadow mode used across Transit Hairline finish." }
+    ],
+    "motion": [
+      { "name": "ease-transit", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Crisp decelerated ease without bounce overshoot." },
+      { "name": "view-enter", "value": "160ms cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Fade-in transition when switching primary dashboard tabs." },
+      { "name": "doodle-popover-enter", "value": "170ms cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Popover entrance transition for Theme Studio and Brand Doodle drawers." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Direct-action trigger for primary dashboard mutations such as + Add Item and form submissions.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg><span>Add Item</span></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; min-height: 36px; border: none; border-radius: 8px; background: rgb(var(--axis-600, 109, 40, 217)); color: #ffffff; font-family: 'Barlow', system-ui, sans-serif; font-size: 14px; font-weight: 700; cursor: pointer; transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-primary:hover { background: rgb(var(--axis-700, 91, 33, 182)); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: 2px solid rgb(var(--axis-600, 109, 40, 217)); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.72; cursor: not-allowed; }"
+    },
+    {
+      "name": "Transit Navigation Tab",
+      "kind": "nav",
+      "refersTo": "nav-tab-active",
+      "description": "Horizontal wayfinding tab inside the secondary navigation rail indicating the active operational screen.",
+      "html": "<nav class=\"ds-nav-rail\"><button type=\"button\" class=\"ds-nav-tab ds-nav-tab--active\" aria-current=\"page\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1\"/></svg><span>Dashboard</span></button><button type=\"button\" class=\"ds-nav-tab\"><span>Sprint Backlog</span></button></nav>",
+      "css": ".ds-nav-rail { display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px; background: #ffffff; border: 1px solid #dfe4ec; border-radius: 12px; } .ds-nav-tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: none; border-radius: 8px; background: transparent; color: #475569; font-family: 'Barlow', system-ui, sans-serif; font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color 160ms ease, color 160ms ease; } .ds-nav-tab:hover { background: #eef2f6; color: #0f172a; } .ds-nav-tab:active { opacity: 0.9; } .ds-nav-tab:focus-visible { outline: 2px solid rgb(var(--axis-600, 109, 40, 217)); outline-offset: 2px; } .ds-nav-tab--active { background: rgb(var(--axis-600, 109, 40, 217)); color: #ffffff; font-weight: 700; }"
+    },
+    {
+      "name": "Station-Stop Route Pill",
+      "kind": "chip",
+      "refersTo": "station-stop-pill",
+      "description": "Connected transit timeline stop displaying active Sprint and Next Release landmarks.",
+      "html": "<div class=\"ds-route-bar\"><button type=\"button\" class=\"ds-station-stop\"><span class=\"ds-station-dot\"></span><span class=\"ds-station-code\">SP-09</span><span>Active Sprint</span></button><span class=\"ds-station-line\"></span><button type=\"button\" class=\"ds-station-stop ds-station-stop--release\"><span class=\"ds-station-code\">REL</span><span>v9.96.0</span></button></div>",
+      "css": ".ds-route-bar { display: inline-flex; align-items: center; gap: 4px; } .ds-station-stop { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 9999px; border: 1px solid #d7dee8; background: #eef2f6; color: #0f172a; font-family: 'Figtree', sans-serif; font-size: 12px; font-weight: 600; cursor: pointer; transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease; } .ds-station-stop:hover { background: rgb(var(--axis-50, 245, 243, 255)); border-color: rgb(var(--axis-400, 167, 139, 250)); color: rgb(var(--axis-700, 91, 33, 182)); } .ds-station-stop:active { opacity: 0.88; } .ds-station-stop:focus-visible { outline: 2px solid rgb(var(--axis-600, 109, 40, 217)); outline-offset: 2px; } .ds-station-dot { width: 8px; height: 8px; border-radius: 9999px; background: #047857; } .ds-station-code { font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; opacity: 0.85; } .ds-station-line { width: 14px; height: 2px; background: #cbd5e1; border-radius: 9999px; }"
+    },
+    {
+      "name": "KPI Summary Card",
+      "kind": "card",
+      "refersTo": "kpi-summary-card",
+      "description": "Button-backed standup metric card with tabular Barlow numerals and filter drill-down action.",
+      "html": "<button type=\"button\" class=\"ds-kpi-card\"><div class=\"ds-kpi-head\"><span>CRITICAL BLOCKERS</span><span class=\"ds-kpi-badge\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z\"/><line x1=\"12\" y1=\"9\" x2=\"12\" y2=\"13\"/><line x1=\"12\" y1=\"17\" x2=\"12.01\" y2=\"17\"/></svg></span></div><div class=\"ds-kpi-value\">3</div><div class=\"ds-kpi-sub\">Klik untuk filter Hold/Blocker</div></button>",
+      "css": ".ds-kpi-card { display: block; width: 240px; text-align: left; padding: 16px; border-radius: 12px; border: 1px solid #dfe4ec; background: #ffffff; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06); cursor: pointer; transition: border-color 160ms ease, background-color 160ms ease; } .ds-kpi-card:hover { border-color: rgb(var(--axis-600, 109, 40, 217)); } .ds-kpi-card:active { opacity: 0.94; } .ds-kpi-card:focus-visible { outline: 2px solid rgb(var(--axis-600, 109, 40, 217)); outline-offset: 2px; } .ds-kpi-head { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; color: #475569; } .ds-kpi-badge { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 10px; background: #fff1f2; color: #be123c; } .ds-kpi-value { margin-top: 10px; font-family: 'Barlow', sans-serif; font-size: 30px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; color: #0f172a; } .ds-kpi-sub { margin-top: 4px; font-family: 'Figtree', sans-serif; font-size: 12px; color: #475569; }"
+    },
+    {
+      "name": "Inline Table Status Select",
+      "kind": "input",
+      "refersTo": "inline-status-select",
+      "description": "Rapid status selector supporting both editable chevron mode and dotted read-only Viewer appearance.",
+      "html": "<div class=\"ds-select-stack\"><select class=\"ds-inline-select\" aria-label=\"Status example\"><option>In Progress</option><option>Done</option><option>Hold</option></select><select class=\"ds-inline-select\" disabled aria-label=\"Read-only status example\"><option>Viewer Lock</option></select></div>",
+      "css": ".ds-select-stack { display: flex; gap: 8px; align-items: center; } .ds-inline-select { min-height: 28px; padding: 4px 24px 4px 10px; border-radius: 8px; border: 1px solid #cbd5e1; background: #f6f7f9 url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23334155' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\") no-repeat right 6px center; color: #0f172a; font-family: 'Figtree', sans-serif; font-size: 12px; font-weight: 700; appearance: none; cursor: pointer; } .ds-inline-select:hover:not(:disabled) { border-color: rgb(var(--axis-600, 109, 40, 217)); } .ds-inline-select:active:not(:disabled) { background-color: #eef2f6; } .ds-inline-select:focus-visible { outline: 2px solid rgb(var(--axis-600, 109, 40, 217)); outline-offset: 2px; } .ds-inline-select:disabled { background-image: none; padding-right: 10px; border-style: dotted; opacity: 0.72; cursor: default; }"
+    },
+    {
+      "name": "Sticky Frozen Table Cell",
+      "kind": "custom",
+      "refersTo": "table-sticky-cell",
+      "description": "Opaque pinned Backlog cell isolating Feature Name and Standup Notes above horizontally scrolling developer tracks.",
+      "html": "<div class=\"ds-sticky-preview\"><div class=\"ds-sticky-cell\"><strong>Pembelian Paket Roaming Harian</strong><div class=\"ds-sticky-meta\"><span class=\"ds-jira-tag\">AXIS-4082</span><span>8 pts</span></div></div><div class=\"ds-sticky-cell ds-sticky-cell--notes\"><strong>DS 16 Des:</strong> QA test pass di staging, tunggu merge BE.</div></div>",
+      "css": ".ds-sticky-preview { display: flex; border: 1px solid #dfe4ec; border-radius: 10px; overflow: hidden; background: #ffffff; } .ds-sticky-cell { padding: 12px 14px; background: #ffffff; color: #0f172a; font-family: 'Figtree', sans-serif; font-size: 13px; border-right: 1px solid #dfe4ec; } .ds-sticky-cell--notes { border-right: none; border-left: 1px solid #dfe4ec; box-shadow: -8px 0 14px -8px rgba(15, 23, 42, 0.12); background: #ffffff; } .ds-sticky-meta { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #475569; } .ds-jira-tag { padding: 2px 6px; border-radius: 4px; background: rgb(var(--axis-50, 245, 243, 255)); color: rgb(var(--axis-700, 91, 33, 182)); font-weight: 700; }"
+    },
+    {
+      "name": "Surface Panel & Modal",
+      "kind": "card",
+      "refersTo": "surface-modal",
+      "description": "Dialog and card shell framed in Daylight Porcelain or Elevated Dark Surface with clean hairline boundaries.",
+      "html": "<section class=\"ds-modal-card\" role=\"dialog\" aria-label=\"Sample dialog\"><h3 class=\"ds-modal-title\">Tambah Sprint Backlog Item</h3><p class=\"ds-modal-desc\">Kelompokkan field ke dalam section Informasi Fitur, PIC Discipline, dan Design Notes.</p><div class=\"ds-modal-foot\"><button type=\"button\" class=\"ds-modal-cancel\">Batal</button><button type=\"button\" class=\"ds-modal-save\">Simpan Item</button></div></section>",
+      "css": ".ds-modal-card { width: 320px; padding: 20px; border-radius: 12px; border: 1px solid #dfe4ec; background: #ffffff; color: #0f172a; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06); font-family: 'Figtree', sans-serif; } .ds-modal-title { margin: 0; font-family: 'Barlow', sans-serif; font-size: 18px; font-weight: 700; } .ds-modal-desc { margin: 6px 0 14px; font-size: 13px; color: #475569; line-height: 1.45; } .ds-modal-foot { display: flex; justify-content: flex-end; gap: 8px; } .ds-modal-cancel { padding: 7px 12px; border-radius: 8px; border: 1px solid #dfe4ec; background: #ffffff; color: #334155; font-size: 13px; font-weight: 600; cursor: pointer; } .ds-modal-cancel:hover { background: #f1f5f9; } .ds-modal-cancel:focus-visible, .ds-modal-save:focus-visible { outline: 2px solid rgb(var(--axis-600, 109, 40, 217)); outline-offset: 2px; } .ds-modal-save { padding: 7px 14px; border-radius: 8px; border: none; background: rgb(var(--axis-600, 109, 40, 217)); color: #ffffff; font-size: 13px; font-weight: 700; cursor: pointer; } .ds-modal-save:hover { background: rgb(var(--axis-700, 91, 33, 182)); } .ds-modal-save:active { transform: translateY(1px); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Transit Line",
+    "overview": "AXISNET Sprint & Release Dashboard adopts a high-discipline civic transit wayfinding model inspired by MRT Jakarta route maps and industrial flight boards. Information sits on calm Daylight Porcelain and Obsidian Night surfaces anchored by a Deep Plum-Navy command header and station-stop route ribbon so engineering squads can run 10:30 WIB Daily Standups under laptop glare or office projectors without eye strain.\n\nEvery structural choice optimizes for dense inline scanning over decorative flourish. We reject ambient glassmorphic blobs, generic neon dark-mode glows, low-contrast micro-text under 12px, bounce animations, and translucent sticky columns that smear scrolling data underneath.",
+    "keyCharacteristics": [
+      "Deep Plum-Navy top shell paired with a two-tier navigation rail and connected Sprint & Release Station-Stop Route Bar.",
+      "Crisp tabular typography coupling geometric Barlow headings, neutral Figtree prose, and JetBrains Mono numeric readouts.",
+      "Strict opaque frozen table columns on Sprint Backlog so Feature Name, Standup Notes, Overall Status, and Row Actions scroll cleanly without bleed-through.",
+      "WCAG 2.1 AA contrast ratios (>= 4.5:1 for normal text and white-label accents) across both light and dark themes and all five selectable accent palettes."
+    ],
+    "rules": [
+      {
+        "name": "The 100% Opaque Sticky Rule",
+        "body": "Frozen left and right table cells in Sprint Backlog must never inherit transparent or alpha-tinted row backgrounds; solid white (#ffffff) in light mode and elevated dark slate (#161d2e) in dark mode prevent scrolling cell text from bleeding behind pinned columns.",
+        "section": "colors"
+      },
+      {
+        "name": "The Restrained Saturation Rule",
+        "body": "Accent colors (#6d28d9, #0369a1, #047857, #be123c, #b45309) are permitted only on primary actions, active station indicators, and semantic status pills—never as full-screen background gradients or ambient glow blurs.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dotted Disabled Rule",
+        "body": "Read-only <select> controls inside tables strip dropdown chevrons and apply dotted borders (border-style: dotted) at subtle opacity so Viewers immediately distinguish locked permissions from editable controls.",
+        "section": "colors"
+      },
+      {
+        "name": "The Flat Operational Horizon Rule",
+        "body": "Elevation signals scroll boundaries and modal dialogs, never decorative widget hierarchy. Cards at rest stay flush on 1px borders and tighten border contrast on hover rather than leaping with heavy scale transforms.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do enforce WCAG 2.1 AA contrast (>= 4.5:1) using deep #6d28d9 / #0369a1 / #047857 / #be123c / #b45309 foregrounds and solid opaque backgrounds (#ffffff light, #161d2e dark) on all sticky table columns.",
+      "Do format numbers, points, dates, and Jira keys with tabular numerals (JetBrains Mono or .kpi-value tabular figures) so vertical columns align cleanly during screen shares.",
+      "Do render every interactive drill-down card, Kanban status control, and table edit input with accessible keyboard navigation (<button type=\"button\"> or tabindex=\"0\" role=\"button\"), aria-label, and visible :focus-visible outlines.",
+      "Do respect @media (prefers-reduced-motion: reduce) by halting continuous doodle animations, disabling hover scale transforms, and suppressing confetti bursts even when confetti is toggled on."
+    ],
+    "donts": [
+      "Don't lower micro-text inside operational tables below 12px (0.75rem), re-introduce generic Inter font links, or trigger unrequested celebratory confetti before a user opts in via Theme Studio.",
+      "Don't apply semi-transparent bg-white/70 or dark:bg-slate-900/70 glass layers onto sticky table cells or sticky headers where scrolled cells bleed through.",
+      "Don't animate dark-mode cards with glowing outer box shadows, spring-bounce easing (cubic-bezier overshoots above 1), or unrequested full-bleed decorative gradients.",
+      "Don't leave bare <img> elements with empty src=\"\" attributes when no avatar exists; remove the attribute or keep avatar initials cleanly visible instead."
+    ]
+  }
+}
