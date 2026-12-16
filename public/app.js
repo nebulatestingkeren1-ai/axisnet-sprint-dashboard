@@ -289,7 +289,9 @@ function saveViewState() {
       globalRelease,
       myTasksOnly,
       backlogViewMode,
-      workloadDisciplineFilter
+      workloadDisciplineFilter,
+      freezeNotesCol,
+      wideNotesCol
     }));
   } catch (e) {}
 }
@@ -318,6 +320,8 @@ let autoAssignNextRelease = true;
 let myTasksOnly = Boolean(initialViewState.myTasksOnly);
 let backlogViewMode = initialViewState.backlogViewMode === 'kanban' ? 'kanban' : 'table';
 let workloadDisciplineFilter = initialViewState.workloadDisciplineFilter || 'ALL';
+let freezeNotesCol = initialViewState.freezeNotesCol !== undefined ? Boolean(initialViewState.freezeNotesCol) : true;
+let wideNotesCol = Boolean(initialViewState.wideNotesCol);
 let draggedBacklogId = null;
 let editingFigmaUrlId = null;
 
@@ -720,6 +724,47 @@ window.toggleMyTasksFilter = function() {
   renderBacklogTable();
 };
 
+function applyNotesColumnPrefs() {
+  const wrapper = document.getElementById('backlogTableWrapper');
+  if (wrapper) {
+    wrapper.classList.toggle('notes-frozen', freezeNotesCol);
+    wrapper.classList.toggle('notes-wide', wideNotesCol);
+  }
+
+  const activeCls = 'inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-bold bg-axis-50 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300 border border-axis-200 dark:border-axis-800 shadow-sm transition cursor-pointer';
+  const inactiveCls = 'inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition cursor-pointer';
+
+  const freezeBtn = document.getElementById('toggleFreezeNotesBtn');
+  if (freezeBtn) {
+    freezeBtn.className = freezeNotesCol ? activeCls : inactiveCls;
+    freezeBtn.setAttribute('aria-pressed', freezeNotesCol ? 'true' : 'false');
+  }
+
+  const wideBtn = document.getElementById('toggleWideNotesBtn');
+  if (wideBtn) {
+    wideBtn.className = wideNotesCol ? activeCls : inactiveCls;
+    wideBtn.setAttribute('aria-pressed', wideNotesCol ? 'true' : 'false');
+  }
+
+  if (typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('textarea[data-backlog-note-id]').forEach(ta => {
+      ta.setAttribute('rows', wideNotesCol ? '6' : '4');
+    });
+  }
+}
+
+window.toggleFreezeNotes = function() {
+  freezeNotesCol = !freezeNotesCol;
+  saveViewState();
+  applyNotesColumnPrefs();
+};
+
+window.toggleWideNotes = function() {
+  wideNotesCol = !wideNotesCol;
+  saveViewState();
+  applyNotesColumnPrefs();
+};
+
 window.setBacklogViewMode = function(mode) {
   backlogViewMode = mode === 'kanban' ? 'kanban' : 'table';
   saveViewState();
@@ -727,6 +772,7 @@ window.setBacklogViewMode = function(mode) {
   const kbnBtn = document.getElementById('backlogViewKanbanBtn');
   const tblWrap = document.getElementById('backlogTableWrapper');
   const kbnWrap = document.getElementById('backlogKanbanContainer');
+  const notesControls = document.getElementById('backlogTableNotesControls');
 
   if (tblBtn && kbnBtn) {
     tblBtn.className = backlogViewMode === 'table'
@@ -738,6 +784,8 @@ window.setBacklogViewMode = function(mode) {
   }
   if (tblWrap) tblWrap.classList.toggle('hidden', backlogViewMode !== 'table');
   if (kbnWrap) kbnWrap.classList.toggle('hidden', backlogViewMode !== 'kanban');
+  if (notesControls) notesControls.classList.toggle('hidden', backlogViewMode !== 'table');
+  applyNotesColumnPrefs();
   renderBacklogTable();
 };
 
@@ -3140,6 +3188,164 @@ function flushAllPendingNotes() {
   Object.keys(pendingReleaseNotesDraft).forEach(id => flushReleaseNoteSave(id, false));
 }
 
+const DS_MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+function formatDsDateStamp(date = new Date()) {
+  const safe = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+  let day = 1;
+  let monthIdx = 0;
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(safe);
+    const map = {};
+    for (const p of parts) {
+      if (p.type !== 'literal') map[p.type] = p.value;
+    }
+    day = Number(map.day) || 1;
+    monthIdx = Math.max(0, Math.min(11, (Number(map.month) || 1) - 1));
+  } catch (e) {
+    const wib = new Date(safe.getTime() + 7 * 60 * 60 * 1000);
+    day = wib.getUTCDate();
+    monthIdx = wib.getUTCMonth();
+  }
+  return `${day} ${DS_MONTH_SHORT[monthIdx]}`;
+}
+
+window.insertDsStampForBacklog = function(id) {
+  if (!canEditBacklogField('notes')) return;
+  const item = backlogItems.find(b => b.id === id);
+  const ta = typeof document.querySelector === 'function'
+    ? document.querySelector(`textarea[data-backlog-note-id="${id}"]`)
+    : null;
+  const cur = ta ? String(ta.value ?? '') : String((Object.prototype.hasOwnProperty.call(pendingNotesDraft, id) ? pendingNotesDraft[id] : item?.notes) || '');
+  const stamp = `[${formatDsDateStamp()}] `;
+  const trimmedEnd = cur.replace(/\s+$/, '');
+  const nextVal = (trimmedEnd ? `${trimmedEnd}\n${stamp}` : stamp).slice(0, 5000);
+
+  if (ta) {
+    ta.value = nextVal;
+    ta.focus?.();
+    if (typeof ta.setSelectionRange === 'function') {
+      ta.setSelectionRange(nextVal.length, nextVal.length);
+    }
+  }
+  handleNoteTyping(id, nextVal);
+};
+
+window.updateNotesModalCharCount = function() {
+  const ta = document.getElementById('nm-notes');
+  const cnt = document.getElementById('nm-charCount');
+  if (cnt && ta) {
+    cnt.textContent = `${String(ta.value || '').length} / 5000`;
+  }
+};
+
+window.openNotesModal = function(id) {
+  const item = backlogItems.find(b => b.id === id);
+  if (!item) return;
+  const canEdit = canEditBacklogField('notes');
+  const modal = document.getElementById('notesModal');
+  if (!modal) return;
+
+  const currentVal = Object.prototype.hasOwnProperty.call(pendingNotesDraft, id)
+    ? pendingNotesDraft[id]
+    : (item.notes || '');
+
+  const idEl = document.getElementById('nm-id');
+  const titleEl = document.getElementById('nm-title');
+  const metaEl = document.getElementById('nm-meta');
+  const taEl = document.getElementById('nm-notes');
+  const dsBtn = document.getElementById('nm-insertDsBtn');
+  const saveBtn = document.getElementById('nm-saveBtn');
+
+  if (idEl) idEl.value = item.id;
+  if (titleEl) titleEl.textContent = item.name || '';
+  if (metaEl) metaEl.textContent = [item.jiraKey, item.sprint, item.overallStatus].filter(Boolean).join(' • ');
+  if (taEl) {
+    taEl.value = currentVal;
+    taEl.disabled = !canEdit;
+  }
+  if (dsBtn) dsBtn.classList.toggle('hidden', !canEdit);
+  if (saveBtn) saveBtn.classList.toggle('hidden', !canEdit);
+  updateNotesModalCharCount();
+
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  if (canEdit && taEl) {
+    setTimeout(() => {
+      taEl.focus?.();
+      if (typeof taEl.setSelectionRange === 'function') {
+        const len = String(taEl.value || '').length;
+        taEl.setSelectionRange(len, len);
+      }
+    }, 20);
+  }
+};
+
+window.closeNotesModal = function() {
+  const modal = document.getElementById('notesModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+};
+
+window.insertDsStampInNotesModal = function() {
+  if (!canEditBacklogField('notes')) return;
+  const ta = document.getElementById('nm-notes');
+  if (!ta) return;
+  const cur = String(ta.value ?? '');
+  const stamp = `[${formatDsDateStamp()}] `;
+  const trimmedEnd = cur.replace(/\s+$/, '');
+  const nextVal = (trimmedEnd ? `${trimmedEnd}\n${stamp}` : stamp).slice(0, 5000);
+  ta.value = nextVal;
+  updateNotesModalCharCount();
+  ta.focus?.();
+  if (typeof ta.setSelectionRange === 'function') {
+    ta.setSelectionRange(nextVal.length, nextVal.length);
+  }
+};
+
+window.saveNotesModal = async function(e) {
+  if (e?.preventDefault) e.preventDefault();
+  if (!canEditBacklogField('notes') || !db) return;
+  const id = document.getElementById('nm-id')?.value;
+  if (!id) return;
+
+  const val = String(document.getElementById('nm-notes')?.value || '').slice(0, 5000);
+  const item = backlogItems.find(b => b.id === id);
+  const prevNotes = item ? (item.notes || '') : '';
+  const prevSaved = Object.prototype.hasOwnProperty.call(lastSavedNotes, id) ? lastSavedNotes[id] : prevNotes;
+
+  if (noteTimers[id]) {
+    clearTimeout(noteTimers[id]);
+    delete noteTimers[id];
+  }
+  delete pendingNotesDraft[id];
+
+  if (item) item.notes = val;
+  indicateSaving('Saving Standup Notes...');
+  try {
+    await setDoc(docRef('backlog', id), { notes: val, updatedAt: Date.now() }, { merge: true });
+    lastSavedNotes[id] = val;
+    if (val !== prevSaved) {
+      await recordActivity('NOTES', item?.jiraKey || item?.sprint || '', item?.name || '', 'memperbarui Standup Notes');
+    }
+    indicateSaved();
+    closeNotesModal();
+    renderBacklogTable();
+    showToast('Standup notes tersimpan');
+  } catch (err) {
+    console.error('saveNotesModal error:', err);
+    if (item) item.notes = prevNotes;
+    renderBacklogTable();
+    indicateSaveError(err);
+  }
+};
+
 // =========================================================================
 // 10. CLICK-AND-PICK POPOVER (DEVS PER DISCIPLINE & UI DESIGNER)
 // =========================================================================
@@ -4211,20 +4417,28 @@ function renderBacklogTable() {
         <td class="px-2.5 py-3">${renderDisciplineCell(item, 'iosPts', 'iosDev', 'iosStatus')}</td>
         <td class="px-2.5 py-3">${renderDisciplineCell(item, 'bePts', 'beDev', 'beStatus')}</td>
         <td class="px-2.5 py-3">${renderDisciplineCell(item, 'qaPts', 'qaDev', 'qaStatus')}</td>
-        <td class="px-2.5 py-3">
+        <td class="px-2.5 py-3 align-top backlog-notes-col sticky-col-right-notes bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800">
           <div class="relative">
-            <textarea rows="2" ${canEditNotes ? '' : 'disabled'} data-backlog-note-id="${escapeAttr(item.id)}" placeholder="${canEditNotes ? 'Type notes (instant auto-save)...' : 'No notes'}"
-              class="w-full px-2.5 py-1.5 rounded-xl text-[11px] bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500 resize-y leading-relaxed disabled:opacity-80 disabled:cursor-not-allowed">${escapeHtml(item.notes || '')}</textarea>
-            <div id="note-status-${escapeAttr(item.id)}" class="text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 text-right mt-0.5 h-3"></div>
+            <textarea rows="${wideNotesCol ? 6 : 4}" maxlength="5000" ${canEditNotes ? '' : 'disabled'} data-backlog-note-id="${escapeAttr(item.id)}" placeholder="${canEditNotes ? 'Tulis update DS & blockers (auto-save)...' : 'No notes'}"
+              class="backlog-notes-textarea w-full px-2.5 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500 resize-y leading-relaxed disabled:opacity-80 disabled:cursor-not-allowed">${escapeHtml(item.notes || '')}</textarea>
+            <div class="mt-1 flex items-center justify-between gap-1.5">
+              <div class="flex items-center gap-1.5">
+                ${canEditNotes ? `<button type="button" data-note-stamp-id="${escapeAttr(item.id)}" class="px-1.5 py-0.5 rounded bg-axis-50 dark:bg-axis-950/60 hover:bg-axis-100 dark:hover:bg-axis-900/60 text-axis-700 dark:text-axis-300 border border-axis-200/70 dark:border-axis-800/70 text-[10px] font-bold cursor-pointer transition" title="Tambah tanggal DS hari ini (WIB)">+ DS</button>` : ''}
+                <span id="note-status-${escapeAttr(item.id)}" class="text-[9px] font-semibold text-emerald-600 dark:text-emerald-400"></span>
+              </div>
+              <button type="button" data-note-expand-id="${escapeAttr(item.id)}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-axis-600 dark:text-slate-400 dark:hover:text-axis-300 text-[10px] font-semibold cursor-pointer transition" title="Buka editor Standup Notes layar penuh">
+                <span>Perbesar</span>
+              </button>
+            </div>
           </div>
         </td>
-        <td class="px-2.5 py-3 whitespace-nowrap sticky-col-right-status bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 xl:border-l border-slate-100 dark:border-slate-800">
+        <td class="px-2.5 py-3 w-[132px] min-w-[132px] max-w-[132px] whitespace-nowrap sticky-col-right-status bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800">
           <select ${canEditOverall ? '' : 'disabled'} data-select-id="${escapeAttr(item.id)}" data-select-field="overallStatus"
-            class="inline-select px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed ${overallColors[item.overallStatus] || overallColors['To Do']}">
+            class="inline-select w-full px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed ${overallColors[item.overallStatus] || overallColors['To Do']}">
             ${overallStatuses.map(s => `<option value="${s}" ${(item.overallStatus || 'To Do') === s ? 'selected' : ''}>${s}</option>`).join('')}
           </select>
         </td>
-        <td class="px-2.5 py-3 w-[96px] min-w-[96px] text-right whitespace-nowrap sticky-col-right-actions bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800">
+        <td class="px-2.5 py-3 w-[96px] min-w-[96px] max-w-[96px] text-right whitespace-nowrap sticky-col-right-actions bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800">
           ${canManageRows ? `
             <div class="inline-flex items-center gap-1">
               <button type="button" data-action="edit-backlog" data-id="${escapeAttr(item.id)}" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-axis-600 cursor-pointer" title="Edit Full Details">
@@ -5967,6 +6181,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     closePickerPopover();
     closeBacklogModal();
+    closeNotesModal();
     closeFinishedModal();
     closeSprintSettingsModal();
     closeReleaseVersionModal();
@@ -6017,7 +6232,7 @@ document.addEventListener('click', (e) => {
     pp.classList.add('hidden');
   }
 
-  const target = e.target.closest('[data-action], [data-dev-picker-id], [data-ui-picker-id], [data-dev-choice], [data-ui-choice], [data-admin-action], [data-sprint-action], [data-rel-action], [data-jump-backlog], [data-kpi-drill], [data-drill-category], [data-drill-status], [data-pic-card], [data-figma-edit-id], [data-figma-save-id], [data-figma-cancel-id]');
+  const target = e.target.closest('[data-action], [data-dev-picker-id], [data-ui-picker-id], [data-dev-choice], [data-ui-choice], [data-admin-action], [data-sprint-action], [data-rel-action], [data-jump-backlog], [data-kpi-drill], [data-drill-category], [data-drill-status], [data-pic-card], [data-figma-edit-id], [data-figma-save-id], [data-figma-cancel-id], [data-note-stamp-id], [data-note-expand-id]');
   if (!target) return;
 
   if (target.hasAttribute('data-kpi-drill')) {
@@ -6054,6 +6269,14 @@ document.addEventListener('click', (e) => {
   }
   if (target.hasAttribute('data-jump-backlog')) {
     jumpToBacklogItem(target.getAttribute('data-jump-backlog'));
+    return;
+  }
+  if (target.hasAttribute('data-note-stamp-id')) {
+    insertDsStampForBacklog(target.getAttribute('data-note-stamp-id'));
+    return;
+  }
+  if (target.hasAttribute('data-note-expand-id')) {
+    openNotesModal(target.getAttribute('data-note-expand-id'));
     return;
   }
   if (target.hasAttribute('data-figma-edit-id')) {

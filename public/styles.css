@@ -48,12 +48,29 @@ html.dark body {
     z-index: 20;
   }
 }
+.backlog-notes-col {
+  width: 340px;
+  min-width: 340px;
+}
+.backlog-notes-textarea {
+  min-height: 86px;
+}
+#backlogTableWrapper.notes-wide .backlog-notes-col {
+  width: 460px;
+  min-width: 460px;
+}
+#backlogTableWrapper.notes-wide .backlog-notes-textarea {
+  min-height: 124px;
+}
+.notes-frozen-badge {
+  display: none;
+}
+
 @media (min-width: 1280px) {
   .sticky-col-right-status {
     position: sticky;
     right: 96px;
     z-index: 10;
-    box-shadow: -6px 0 12px -6px rgba(15, 23, 42, 0.08);
   }
   .sticky-col-right-actions {
     position: sticky;
@@ -64,12 +81,55 @@ html.dark body {
     position: sticky;
     right: 96px;
     z-index: 20;
-    box-shadow: -6px 0 12px -6px rgba(15, 23, 42, 0.08);
   }
   .sticky-col-right-header-actions {
     position: sticky;
     right: 0;
     z-index: 20;
+  }
+
+  #backlogTableWrapper:not(.notes-frozen) .sticky-col-right-status,
+  #backlogTableWrapper:not(.notes-frozen) .sticky-col-right-header-status {
+    border-left: 1px solid rgb(226 232 240);
+    box-shadow: -6px 0 12px -6px rgba(15, 23, 42, 0.08);
+  }
+  html.dark #backlogTableWrapper:not(.notes-frozen) .sticky-col-right-status,
+  html.dark #backlogTableWrapper:not(.notes-frozen) .sticky-col-right-header-status {
+    border-left-color: rgb(51 65 85);
+    box-shadow: -6px 0 12px -6px rgba(0, 0, 0, 0.35);
+  }
+
+  #backlogTableWrapper.notes-frozen .sticky-col-right-notes {
+    position: sticky;
+    right: 228px;
+    z-index: 11;
+    border-left: 1px solid rgb(226 232 240);
+    box-shadow: -8px 0 14px -8px rgba(15, 23, 42, 0.14);
+  }
+  #backlogTableWrapper.notes-frozen .sticky-col-right-header-notes {
+    position: sticky;
+    right: 228px;
+    z-index: 21;
+    border-left: 1px solid rgb(226 232 240);
+    box-shadow: -8px 0 14px -8px rgba(15, 23, 42, 0.14);
+  }
+  html.dark #backlogTableWrapper.notes-frozen .sticky-col-right-notes,
+  html.dark #backlogTableWrapper.notes-frozen .sticky-col-right-header-notes {
+    border-left-color: rgb(51 65 85);
+    box-shadow: -8px 0 16px -8px rgba(0, 0, 0, 0.42);
+  }
+
+  #backlogTableWrapper.notes-frozen .sticky-col-right-status,
+  #backlogTableWrapper.notes-frozen .sticky-col-right-header-status {
+    border-left: 1px solid rgb(241 245 249);
+  }
+  html.dark #backlogTableWrapper.notes-frozen .sticky-col-right-status,
+  html.dark #backlogTableWrapper.notes-frozen .sticky-col-right-header-status {
+    border-left-color: rgb(30 41 59);
+  }
+
+  #backlogTableWrapper.notes-frozen .notes-frozen-badge {
+    display: inline-flex;
   }
 }
 html.light select option {
