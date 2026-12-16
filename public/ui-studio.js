@@ -160,11 +160,11 @@ export function applyUiStudioPreferences() {
       return `<button type="button" data-ui-style-id="${escapeHtml(item.id)}" onclick="event.stopPropagation(); selectUiStyle('${escapeHtml(item.id)}')" class="p-2 rounded-lg border text-left transition cursor-pointer flex flex-col gap-1.5 min-w-0 ${cls}">
         <div class="w-full h-8 rounded-md border overflow-hidden flex items-center justify-between px-1.5 gap-1" style="background:${item.previewBg}; border-color:${item.previewBorder};">
           <span class="w-2.5 h-2.5 rounded-sm bg-white/90 shrink-0" aria-hidden="true"></span>
-          <span class="px-1.5 py-0.5 rounded text-[11px] font-bold leading-none bg-white/95 dark:bg-slate-900/90 text-slate-800 dark:text-slate-100 truncate">${escapeHtml(item.badge)}</span>
+          <span class="px-1.5 py-0.5 rounded text-xs font-bold leading-none bg-white/95 dark:bg-slate-900/90 text-slate-800 dark:text-slate-100 truncate">${escapeHtml(item.badge)}</span>
         </div>
         <div class="min-w-0">
           <div class="text-xs font-bold leading-tight truncate">${escapeHtml(item.name)}</div>
-          <div class="text-[11px] text-slate-600 dark:text-slate-400 leading-tight mt-0.5 truncate">${escapeHtml(item.tagline)}</div>
+          <div class="text-xs text-slate-600 dark:text-slate-400 leading-tight mt-0.5 truncate">${escapeHtml(item.tagline)}</div>
         </div>
       </button>`;
     }).join('');
@@ -178,8 +178,8 @@ export function applyUiStudioPreferences() {
         ? 'border-axis-600 bg-axis-50 dark:bg-axis-950/60 text-slate-900 dark:text-white ring-2 ring-axis-500/35'
         : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200';
       return `<button type="button" data-ui-accent-id="${escapeHtml(item.id)}" onclick="event.stopPropagation(); selectUiAccent('${escapeHtml(item.id)}')" title="${escapeHtml(item.name)}" aria-label="Pilih aksen ${escapeHtml(item.name)}" class="px-1.5 py-2 rounded-lg border transition cursor-pointer flex flex-col items-center gap-1 min-w-0 ${cls}">
-        <span class="w-5 h-5 rounded-full shadow-sm flex items-center justify-center text-[11px] font-extrabold text-white ring-2 ring-white dark:ring-slate-900" style="background:${escapeHtml(item.swatchHex)}">${isActive ? '✓' : ''}</span>
-        <span class="text-[11px] font-bold truncate max-w-full">${escapeHtml(item.name.split(' ')[0])}</span>
+        <span class="w-5 h-5 rounded-full shadow-sm flex items-center justify-center text-xs font-extrabold text-white ring-2 ring-white dark:ring-slate-900" style="background:${escapeHtml(item.swatchHex)}">${isActive ? '✓' : ''}</span>
+        <span class="text-xs font-bold truncate max-w-full">${escapeHtml(item.name.split(' ')[0])}</span>
       </button>`;
     }).join('');
   }

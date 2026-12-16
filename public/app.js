@@ -47,6 +47,7 @@ const APP_NAMESPACE = 'axisnet-dashboard';
 const SESSION_KEY = 'axisnet_dashboard_session_v2';
 const VIEW_STATE_KEY = 'axisnet_dashboard_view_state_v1';
 const SESSION_DURATION_MS = 60 * 24 * 60 * 60 * 1000; // 60 days
+const EMPTY_AVATAR_SRC = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E";
 
 let app = null;
 let auth = null;
@@ -584,9 +585,9 @@ function getJiraUrl(jiraKey) {
 
 function renderJiraLink(jiraKey, extraClass = '') {
   const key = String(jiraKey || '').trim();
-  if (!key) return '<span class="text-slate-400">—</span>';
+  if (!key) return '<span class="text-slate-500 dark:text-slate-400">—</span>';
   const url = getJiraUrl(key);
-  return `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-axis-50 dark:bg-axis-950/60 hover:bg-axis-100 dark:hover:bg-axis-900/70 text-axis-700 dark:text-axis-300 font-mono text-[10px] font-bold underline decoration-axis-400/60 hover:decoration-axis-600 transition ${extraClass}" title="Buka ${escapeAttr(key)} di JIRA">
+  return `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-axis-50 dark:bg-axis-950/60 hover:bg-axis-100 dark:hover:bg-axis-900/70 text-axis-700 dark:text-axis-300 font-mono text-xs font-bold underline decoration-axis-400/60 hover:decoration-axis-600 transition ${extraClass}" title="Buka ${escapeAttr(key)} di JIRA">
     <span>${escapeHtml(key)}</span>
     <i data-lucide="external-link" class="w-2.5 h-2.5 opacity-75"></i>
   </a>`;
@@ -609,13 +610,13 @@ function renderFigmaBadge(item) {
   const needed = isFigmaNeeded(item);
   const url = sanitizeHttpUrl(item?.figmaUrl);
   if (needed && url) {
-    return `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-pink-50 dark:bg-pink-950/50 hover:bg-pink-100 dark:hover:bg-pink-900/60 text-pink-700 dark:text-pink-300 border border-pink-200/80 dark:border-pink-800/60 text-[10px] font-bold underline decoration-pink-400/60 transition" title="Buka Desain Figma: ${escapeAttr(url)}">
+    return `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-pink-50 dark:bg-pink-950/50 hover:bg-pink-100 dark:hover:bg-pink-900/60 text-pink-700 dark:text-pink-300 border border-pink-200/80 dark:border-pink-800/60 text-xs font-bold underline decoration-pink-400/60 transition" title="Buka Desain Figma: ${escapeAttr(url)}">
       <span>Figma</span>
       <i data-lucide="external-link" class="w-2.5 h-2.5"></i>
     </a>`;
   }
   if (needed) {
-    return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-pink-50 dark:bg-pink-950/50 text-pink-700 dark:text-pink-300 border border-pink-200/80 dark:border-pink-800/60 text-[10px] font-semibold" title="Figma diperlukan (link belum diisi)">Figma: Need</span>`;
+    return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-pink-50 dark:bg-pink-950/50 text-pink-700 dark:text-pink-300 border border-pink-200/80 dark:border-pink-800/60 text-xs font-semibold" title="Figma diperlukan (link belum diisi)">Figma: Need</span>`;
   }
   return '';
 }
@@ -998,11 +999,11 @@ function getProviderLabel(provider) {
 function getProviderBadgeHtml(provider, longLabel = false) {
   if (provider === 'password') {
     const text = longLabel ? '✓ Email & Password' : '✓ Email';
-    return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300">${text}</span>`;
+    return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300">${text}</span>`;
   }
   if (provider === 'google') {
     const text = longLabel ? '✓ Gmail Verified' : '✓ Google';
-    return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">${text}</span>`;
+    return `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">${text}</span>`;
   }
   return '';
 }
@@ -1384,7 +1385,7 @@ function renderPendingScreen(profileArg) {
     } else {
       avatarEl.textContent = getInitials(displayName);
       avatarEl.classList.remove('hidden');
-      photoEl.removeAttribute('src');
+      photoEl.src = EMPTY_AVATAR_SRC;
       photoEl.classList.add('hidden');
     }
   }
@@ -1771,7 +1772,7 @@ function updateHeaderForUser() {
     avatarEl.textContent = initials;
     avatarEl.classList.remove('hidden');
     if (photoEl) {
-      photoEl.removeAttribute('src');
+      photoEl.src = EMPTY_AVATAR_SRC;
       photoEl.classList.add('hidden');
     }
   }
@@ -1782,10 +1783,10 @@ function updateHeaderForUser() {
   if (verifiedBadge) {
     if (activeProvider === 'password') {
       verifiedBadge.textContent = '✓ Email';
-      verifiedBadge.className = 'px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 text-[9px] font-extrabold shrink-0';
+      verifiedBadge.className = 'px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 text-xs font-extrabold shrink-0';
     } else if (activeProvider === 'google') {
       verifiedBadge.textContent = '✓ Google';
-      verifiedBadge.className = 'px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 text-[9px] font-extrabold shrink-0';
+      verifiedBadge.className = 'px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 text-xs font-extrabold shrink-0';
     } else {
       verifiedBadge.classList.add('hidden');
     }
@@ -2542,14 +2543,14 @@ window.renderLoginLogs = function() {
       <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
         <td class="px-3.5 py-2.5">
           <div class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(l.name || l.email)}</div>
-          <div class="text-[11px] text-slate-400">${escapeHtml(l.email)}</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(l.email)}</div>
         </td>
         <td class="px-3.5 py-2.5 whitespace-nowrap">
-          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${meta.cls}">${meta.label}</span>
+          <span class="px-2 py-0.5 rounded-full text-xs font-bold ${meta.cls}">${meta.label}</span>
         </td>
-        <td class="px-3.5 py-2.5 whitespace-nowrap text-[11px] text-slate-600 dark:text-slate-300">${formatDateShort(l.timestamp)}</td>
-        <td class="px-3.5 py-2.5 whitespace-nowrap text-[11px] text-slate-500">${l.expiresAt ? formatDateShort(l.expiresAt) : '-'}</td>
-        <td class="px-3.5 py-2.5 whitespace-nowrap text-[11px] text-slate-400">${escapeHtml(l.deviceInfo || '-')}</td>
+        <td class="px-3.5 py-2.5 whitespace-nowrap font-mono text-xs text-slate-600 dark:text-slate-300">${formatDateShort(l.timestamp)}</td>
+        <td class="px-3.5 py-2.5 whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400">${l.expiresAt ? formatDateShort(l.expiresAt) : '-'}</td>
+        <td class="px-3.5 py-2.5 whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">${escapeHtml(l.deviceInfo || '-')}</td>
       </tr>`;
   }).join('');
 };
@@ -3980,13 +3981,13 @@ function renderRecentActivity() {
           <div class="min-w-0 text-xs">
             <p class="text-slate-700 dark:text-slate-200 leading-snug">
               <span class="font-bold text-slate-900 dark:text-white">${escapeHtml(log.actorName || log.actorEmail)}</span>
-              <span class="text-slate-500 dark:text-slate-400"> ${escapeHtml(log.detail)}</span>
+              <span class="text-slate-600 dark:text-slate-400"> ${escapeHtml(log.detail)}</span>
               ${log.targetName ? ` pada <strong class="text-slate-800 dark:text-slate-100">${escapeHtml(log.targetName)}</strong>` : ''}
-              ${log.targetKey ? ` <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-axis-50 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300">${escapeHtml(log.targetKey)}</span>` : ''}
+              ${log.targetKey ? ` <span class="font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-axis-50 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300">${escapeHtml(log.targetKey)}</span>` : ''}
             </p>
           </div>
         </div>
-        <span class="text-[11px] text-slate-400 whitespace-nowrap shrink-0">${formatDateShort(log.timestamp)}</span>
+        <span class="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">${formatDateShort(log.timestamp)}</span>
       </div>`;
   }).join('');
   safeCreateIcons();
@@ -4005,11 +4006,11 @@ function hasAssignedDevelopers(item) {
 
 function renderCategoryBreakdown(items) {
   const categories = [
-    { name: 'New Feature', focus: 'FE & BE Core', color: '#7c3aed' },
-    { name: 'Improvement', focus: 'Mobile UX / SDK', color: '#3b82f6' },
-    { name: 'Tech Debt', focus: 'Architecture & Security', color: '#f59e0b' },
-    { name: 'Bugfix', focus: 'Stability / QA', color: '#ef4444' },
-    { name: 'Uncategorized', focus: 'Needs Triage', color: '#94a3b8' }
+    { name: 'New Feature', focus: 'FE & BE Core', color: '#6d28d9' },
+    { name: 'Improvement', focus: 'Mobile UX / SDK', color: '#0284c7' },
+    { name: 'Tech Debt', focus: 'Architecture & Security', color: '#d97706' },
+    { name: 'Bugfix', focus: 'Stability / QA', color: '#be123c' },
+    { name: 'Uncategorized', focus: 'Needs Triage', color: '#64748b' }
   ];
   const totalItems = items.length;
   const rows = categories.map(c => {
@@ -4061,10 +4062,10 @@ function renderCategoryBreakdown(items) {
 
 function renderStatusBreakdown(items, finishedItems = []) {
   const statuses = [
-    { name: 'Done', phase: '✅ Completed', color: '#10b981' },
-    { name: 'In Progress', phase: '🚀 Active Dev', color: '#3b82f6' },
-    { name: 'To Do', phase: '⏳ In Backlog', color: '#94a3b8' },
-    { name: 'Hold', phase: '🛑 Needs PM Action', color: '#ef4444' }
+    { name: 'Done', phase: '✅ Completed', color: '#059669' },
+    { name: 'In Progress', phase: '🚀 Active Dev', color: '#0284c7' },
+    { name: 'To Do', phase: '⏳ In Backlog', color: '#64748b' },
+    { name: 'Hold', phase: '🛑 Needs PM Action', color: '#be123c' }
   ];
   const totalItems = items.length + finishedItems.length;
   const rows = statuses.map(s => {
@@ -4152,11 +4153,11 @@ function renderReleaseReadiness(items) {
       <tr class="${isBold ? 'bg-slate-50/90 dark:bg-slate-800/80 font-bold border-t-2 border-slate-200 dark:border-slate-700' : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/40'}">
         <td class="px-4 py-3 font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
           <div>${escapeHtml(label)}</div>
-          ${queuedFe > 0 ? `<div class="text-[10px] font-medium text-axis-600 dark:text-axis-400">${queuedFe} FE items di Release Queue</div>` : ''}
+          ${queuedFe > 0 ? `<div class="text-xs font-medium text-axis-700 dark:text-axis-300">${queuedFe} FE items di Release Queue</div>` : ''}
         </td>
-        <td class="px-3 py-3 text-center font-bold">${total}</td>
-        <td class="px-3 py-3 text-center text-emerald-600 dark:text-emerald-400 font-semibold">${pentestCleared}/${total}</td>
-        <td class="px-3 py-3 text-center text-blue-600 dark:text-blue-400 font-semibold">${deployCleared}/${total}</td>
+        <td class="px-3 py-3 text-center font-mono font-bold">${total}</td>
+        <td class="px-3 py-3 text-center font-mono text-emerald-700 dark:text-emerald-400 font-semibold">${pentestCleared}/${total}</td>
+        <td class="px-3 py-3 text-center font-mono text-sky-700 dark:text-sky-400 font-semibold">${deployCleared}/${total}</td>
         <td class="px-4 py-3">
           <div class="flex items-center gap-2">
             <div class="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
@@ -4244,12 +4245,12 @@ function renderDisciplineCell(item, ptsKey, devKey, statusKey) {
     'Selftest': 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800',
     'Waiting': 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800',
     'To Do': 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
-    'N/A': 'bg-slate-50 text-slate-400 border-slate-200/70 dark:bg-slate-900 dark:text-slate-500 dark:border-slate-800'
+    'N/A': 'bg-slate-50 text-slate-500 border-slate-200/70 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800'
   };
 
   const devPills = devs.length > 0
-    ? devs.map(d => `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-axis-50 text-axis-700 dark:bg-axis-950/70 dark:text-axis-300 border border-axis-200/70 dark:border-axis-800">${escapeHtml(d)}</span>`).join('')
-    : `<span class="text-[11px] text-slate-400 italic">${canEditDev ? '+ Assign' : '—'}</span>`;
+    ? devs.map(d => `<span class="px-1.5 py-0.5 rounded-md text-xs font-bold bg-axis-50 text-axis-700 dark:bg-axis-950/70 dark:text-axis-300 border border-axis-200/70 dark:border-axis-800">${escapeHtml(d)}</span>`).join('')
+    : `<span class="text-xs text-slate-500 dark:text-slate-400 italic">${canEditDev ? '+ Assign' : '—'}</span>`;
 
   return `
     <div class="space-y-1.5">
@@ -4474,7 +4475,7 @@ function renderBacklogTable() {
               </button>
             </div>
           ` : `
-            <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300" title="Dev Access: Category, Dev, Point & Notes">
+            <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300" title="Dev Access: Category, Dev, Point & Notes">
               <i data-lucide="lock" class="w-3 h-3"></i>
               <span>Dev Mode</span>
             </span>
@@ -5141,21 +5142,21 @@ window.renderStoredItemsModal = function() {
       <td class="px-4 py-3 font-semibold text-slate-900 dark:text-white">${escapeHtml(item.name)}</td>
       <td class="px-3 py-3 whitespace-nowrap">
         <div class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(item.sprint || '—')}</div>
-        <div class="text-[11px] text-axis-600 dark:text-axis-400 font-bold">${escapeHtml(item.release || '—')}</div>
+        <div class="text-xs text-axis-600 dark:text-axis-400 font-bold">${escapeHtml(item.release || '—')}</div>
       </td>
       <td class="px-3 py-3 whitespace-nowrap">${renderJiraLink(item.jiraKey)}</td>
       <td class="px-3 py-3 whitespace-nowrap text-slate-600 dark:text-slate-300">${escapeHtml(item.deploymentDate || '—')}</td>
-      <td class="px-3 py-3 whitespace-nowrap text-[11px] text-slate-500">
+      <td class="px-3 py-3 whitespace-nowrap text-xs text-slate-600 dark:text-slate-400">
         <div>${formatDateShort(item.storedAt)}</div>
-        <div class="text-[10px] text-slate-400">oleh ${escapeHtml(item.storedBy || '-')}</div>
+        <div class="text-xs text-slate-500 dark:text-slate-400">oleh ${escapeHtml(item.storedBy || '-')}</div>
       </td>
       <td class="px-4 py-3 text-right whitespace-nowrap">
         ${canRestore ? `
-          <button type="button" data-action="restore-stored" data-id="${escapeAttr(item.id)}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 cursor-pointer" title="Kembalikan ke daftar aktif Deploy Items">
+          <button type="button" data-action="restore-stored" data-id="${escapeAttr(item.id)}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 cursor-pointer" title="Kembalikan ke daftar aktif Deploy Items">
             <i data-lucide="undo-2" class="w-3 h-3"></i>
             <span>Restore</span>
           </button>
-        ` : '<span class="text-[10px] text-slate-400">Archived</span>'}
+        ` : '<span class="text-xs text-slate-500 dark:text-slate-400">Archived</span>'}
       </td>
     </tr>`).join('');
 
@@ -5509,23 +5510,23 @@ function renderReleaseItemsView() {
   tbody.innerHTML = filtered.map((item, idx) => {
     const plats = item.fePlatforms || [];
     const platBadges = plats.map(p => p === 'Android'
-      ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">🤖 Android</span>`
-      : `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800">🍎 iOS</span>`
+      ? `<span class="px-2 py-0.5 rounded-md text-xs font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">🤖 Android</span>`
+      : `<span class="px-2 py-0.5 rounded-md text-xs font-bold bg-sky-50 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300 border border-sky-200 dark:border-sky-800">🍎 iOS</span>`
     ).join(' ');
 
     const devsHtml = (item.feDevs && item.feDevs.length > 0)
-      ? item.feDevs.map(d => `<span class="inline-block px-1.5 py-0.5 m-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(d)}</span>`).join('')
-      : '<span class="text-xs text-slate-400">—</span>';
+      ? item.feDevs.map(d => `<span class="inline-block px-1.5 py-0.5 m-0.5 rounded bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(d)}</span>`).join('')
+      : '<span class="text-xs text-slate-500 dark:text-slate-400">—</span>';
 
     return `
       <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-        <td class="px-4 py-3 text-center font-semibold text-slate-400">${idx + 1}</td>
+        <td class="px-4 py-3 text-center font-semibold font-mono text-slate-500 dark:text-slate-400">${idx + 1}</td>
         <td class="px-4 py-3">
           <div class="font-semibold text-slate-900 dark:text-white leading-snug">${escapeHtml(item.name)}</div>
           ${item.jiraKey ? `<div class="mt-1">${renderJiraLink(item.jiraKey)}</div>` : ''}
         </td>
         <td class="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600 dark:text-slate-300">${escapeHtml(item.sprint || '—')}</td>
-        <td class="px-3 py-3 whitespace-nowrap">${platBadges || '<span class="text-xs text-slate-400">FE</span>'}</td>
+        <td class="px-3 py-3 whitespace-nowrap">${platBadges || '<span class="text-xs text-slate-500 dark:text-slate-400">FE</span>'}</td>
         <td class="px-3 py-3">${devsHtml}</td>
         <td class="px-3 py-3 whitespace-nowrap text-xs text-slate-600 dark:text-slate-300">${escapeHtml(item.category || 'Uncategorized')}</td>
         <td class="px-3 py-3 whitespace-nowrap">
@@ -5547,7 +5548,7 @@ function renderReleaseItemsView() {
               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
             </button>
           ` : `
-            <span class="text-[11px] text-slate-500 dark:text-slate-400">View Only</span>
+            <span class="text-xs text-slate-500 dark:text-slate-400">View Only</span>
           `}
         </td>
       </tr>`;
@@ -5589,10 +5590,10 @@ function renderReleaseVersionModalList() {
         <div class="flex items-center gap-2">
           <span class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">${escapeHtml(rv.version)}</span>
           ${rv.isNextRelease
-            ? '<span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-axis-600 text-white">NEXT RELEASE DEFAULT</span>'
-            : `<button type="button" data-rel-action="default" data-id="${escapeAttr(rv.id)}" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-axis-100 dark:hover:bg-axis-950/60 text-slate-700 dark:text-slate-200 cursor-pointer">Jadikan Next Release</button>`}
+            ? '<span class="px-2 py-0.5 rounded-md text-xs font-extrabold bg-axis-600 text-white">NEXT RELEASE DEFAULT</span>'
+            : `<button type="button" data-rel-action="default" data-id="${escapeAttr(rv.id)}" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-axis-100 dark:hover:bg-axis-950/60 text-slate-700 dark:text-slate-200 cursor-pointer">Jadikan Next Release</button>`}
         </div>
-        <div class="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">Target: <strong>${escapeHtml(rv.targetMonth || 'Belum ditentukan')}</strong></div>
+        <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Target: <strong>${escapeHtml(rv.targetMonth || 'Belum ditentukan')}</strong></div>
       </div>
       <div class="flex items-center gap-2">
         <input type="text" value="${escapeAttr(rv.targetMonth || '')}" placeholder="Target bulan..." data-rel-target-id="${escapeAttr(rv.id)}" aria-label="Target bulan untuk ${escapeAttr(rv.version)}"
@@ -5710,14 +5711,14 @@ window.renderCarryOverPreview = function() {
   if (!listEl) return;
 
   if (pendingItems.length === 0) {
-    listEl.innerHTML = `<div class="p-4 text-center text-xs text-slate-400">Tidak ada item yang tertunda di ${escapeHtml(source)}.</div>`;
+    listEl.innerHTML = `<div class="p-4 text-center text-xs text-slate-500 dark:text-slate-400">Tidak ada item yang tertunda di ${escapeHtml(source)}.</div>`;
     return;
   }
 
   listEl.innerHTML = pendingItems.map(item => `
     <div class="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
       <div class="min-w-0">
-        <span class="font-mono text-[10px] font-bold text-axis-600 dark:text-axis-400 mr-1.5">${escapeHtml(item.jiraKey || 'NO-JIRA')}</span>
+        <span class="font-mono text-xs font-bold text-axis-600 dark:text-axis-400 mr-1.5">${escapeHtml(item.jiraKey || 'NO-JIRA')}</span>
         <span class="font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(item.name)}</span>
       </div>
       <span class="shrink-0">${renderStatusBadge(item.overallStatus)}</span>

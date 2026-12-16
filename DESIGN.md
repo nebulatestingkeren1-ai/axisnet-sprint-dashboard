@@ -169,7 +169,7 @@ Surfaces rely primarily on hairline separation (`1px solid #dfe4ec` light / `#27
 
 **Shadow Vocabulary:**
 - **Transit Card Low** (`0 1px 3px rgba(15, 23, 42, 0.06)` light / `0 2px 8px rgba(0, 0, 0, 0.36)` dark): Default card containment edge in Transit Line finish (`glass` mode).
-- **Sticky Rail Divider Shadow** (`-8px 0 14px -8px rgba(15, 23, 42, 0.12)` light / `-8px 0 16px -8px rgba(0, 0, 0, 0.42)` dark): Directional horizontal clip separator indicating scrollable columns sliding beneath frozen Notes or Status panes.
+- **Sticky Rail Divider Shadow** (`-8px 0 14px -8px rgba(15, 23, 42, 0.12)` light / `-8px 0 16px -8px rgba(0, 0, 0, 0.36)` dark): Directional horizontal clip separator indicating scrollable columns sliding beneath frozen Notes or Status panes.
 - **Hairline Finish** (`none`): Zero shadow mode (`linear` preset) relying purely on crisp 1px borders.
 
 **The Flat Operational Horizon Rule.** Elevation signals scroll boundaries and modal dialogs, never decorative widget hierarchy. Cards at rest stay flush on 1px borders and tighten border contrast on hover rather than leaping with heavy scale transforms.
@@ -212,4 +212,4 @@ Centered dialog (`role="dialog" aria-modal="true"`) or viewport-clamped popover 
 - **Don't** lower micro-text inside operational tables below `12px` (`0.75rem`), re-introduce generic `Inter` font links, or trigger unrequested celebratory confetti before a user opts in via Theme Studio.
 - **Don't** apply semi-transparent `bg-white/70` or `dark:bg-slate-900/70` glass layers onto sticky table cells or sticky headers where scrolled cells bleed through.
 - **Don't** animate dark-mode cards with glowing outer box shadows, spring-bounce easing (`cubic-bezier` overshoots above `1`), or unrequested full-bleed decorative gradients.
-- **Don't** leave bare `<img>` elements with empty `src=""` attributes when no avatar exists; remove the attribute or keep avatar initials cleanly visible instead.
+- **Don't** leave bare `<img>` elements with empty `src=""` or missing `src` attributes when no avatar exists; assign a zero-network `1x1` transparent SVG data URI placeholder on hidden slots while keeping avatar initials visible.

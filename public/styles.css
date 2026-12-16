@@ -91,6 +91,27 @@ html, body {
   min-height: 100vh;
   font-family: 'Figtree', system-ui, -apple-system, sans-serif;
 }
+html {
+  scroll-padding-top: 7.5rem;
+}
+::selection {
+  background-color: rgba(var(--axis-600), 0.18);
+  color: inherit;
+}
+html.dark ::selection {
+  background-color: rgba(var(--axis-400), 0.32);
+}
+input,
+textarea {
+  caret-color: rgb(var(--axis-600));
+}
+html.dark input,
+html.dark textarea {
+  caret-color: rgb(var(--axis-400));
+}
+a {
+  text-underline-offset: 3px;
+}
 h1, h2, h3, .kpi-value, .tab-btn, .font-display {
   font-family: 'Barlow', 'Figtree', system-ui, sans-serif;
   letter-spacing: -0.01em;
@@ -139,6 +160,9 @@ html.dark .text-slate-500:not([class*="dark:text-"]) {
 /* =========================================================================
    TRANSIT LINE SHELL, WAYFINDING NAV RAIL & STATION-STOP ROUTE BAR
    ========================================================================= */
+:where(.transit-top-shell, .transit-nav-rail) {
+  padding: 0.5rem 1rem;
+}
 .transit-top-shell {
   background-color: var(--transit-shell-light);
   color: #ffffff;
@@ -175,7 +199,7 @@ html.dark .transit-nav-rail {
   font-weight: 600;
   color: #334155;
   background-color: #eef2f6;
-  border: 1px solid #d7dee8;
+  border: 1px solid var(--transit-border-light);
   transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
   white-space: nowrap;
 }
@@ -196,7 +220,7 @@ html.dark .transit-stop:hover {
 }
 .transit-stop-code {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 700;
   opacity: 0.78;
 }
@@ -372,7 +396,7 @@ html.dark .transit-stop-connector {
   html.dark #backlogTableWrapper.notes-frozen .sticky-col-right-notes,
   html.dark #backlogTableWrapper.notes-frozen .sticky-col-right-header-notes {
     border-left-color: #27324a;
-    box-shadow: -8px 0 16px -8px rgba(0, 0, 0, 0.42);
+    box-shadow: -8px 0 16px -8px rgba(0, 0, 0, 0.36);
   }
 
   #backlogTableWrapper.notes-frozen .sticky-col-right-status,
@@ -381,7 +405,7 @@ html.dark .transit-stop-connector {
   }
   html.dark #backlogTableWrapper.notes-frozen .sticky-col-right-status,
   html.dark #backlogTableWrapper.notes-frozen .sticky-col-right-header-status {
-    border-left-color: #222c42;
+    border-left-color: var(--transit-border-dark);
   }
 
   #backlogTableWrapper.notes-frozen .notes-frozen-badge {
@@ -549,7 +573,7 @@ html.dark .theme-icon-moon { display: none; }
   width: 10px;
   height: 10px;
   border-radius: 9999px;
-  background: linear-gradient(135deg, #fde047, #f97316);
+  background: linear-gradient(135deg, #fbbf24, #d97706);
   border: 2px solid #1e1338;
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.3);
   pointer-events: none;
@@ -819,6 +843,7 @@ html.dark[data-ui-style="glass"] body {
   background-color: #0f1420;
 }
 html.light[data-ui-style="glass"] #screen-app .rounded-2xl,
+html.light[data-ui-style="glass"] #screen-app .rounded-xl.shadow-sm,
 html.light[data-ui-style="glass"] #screen-auth > div,
 html.light[data-ui-style="glass"] #screen-pending > div {
   border-radius: 0.75rem;
@@ -826,6 +851,7 @@ html.light[data-ui-style="glass"] #screen-pending > div {
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
 }
 html.dark[data-ui-style="glass"] #screen-app .rounded-2xl,
+html.dark[data-ui-style="glass"] #screen-app .rounded-xl.shadow-sm,
 html.dark[data-ui-style="glass"] #screen-auth > div,
 html.dark[data-ui-style="glass"] #screen-pending > div {
   border-radius: 0.75rem;
@@ -848,6 +874,7 @@ html.dark[data-ui-style="linear"] body {
   background-color: #0b0f18;
 }
 html.light[data-ui-style="linear"] #screen-app .rounded-2xl,
+html.light[data-ui-style="linear"] #screen-app .rounded-xl.shadow-sm,
 html.light[data-ui-style="linear"] #screen-auth > div,
 html.light[data-ui-style="linear"] #screen-pending > div {
   border-radius: 0.5rem;
@@ -855,6 +882,7 @@ html.light[data-ui-style="linear"] #screen-pending > div {
   box-shadow: none;
 }
 html.dark[data-ui-style="linear"] #screen-app .rounded-2xl,
+html.dark[data-ui-style="linear"] #screen-app .rounded-xl.shadow-sm,
 html.dark[data-ui-style="linear"] #screen-auth > div,
 html.dark[data-ui-style="linear"] #screen-pending > div {
   border-radius: 0.5rem;
@@ -877,19 +905,21 @@ html.dark[data-ui-style="vibrant"] body {
   background-color: #100f1f;
 }
 html.light[data-ui-style="vibrant"] #screen-app .rounded-2xl,
+html.light[data-ui-style="vibrant"] #screen-app .rounded-xl.shadow-sm,
 html.light[data-ui-style="vibrant"] #screen-auth > div,
 html.light[data-ui-style="vibrant"] #screen-pending > div {
   border-radius: 0.875rem;
-  border-color: #d6d0ea;
+  border-color: rgba(var(--axis-600), 0.28);
   box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.08);
 }
 html.dark[data-ui-style="vibrant"] #screen-app .rounded-2xl,
+html.dark[data-ui-style="vibrant"] #screen-app .rounded-xl.shadow-sm,
 html.dark[data-ui-style="vibrant"] #screen-auth > div,
 html.dark[data-ui-style="vibrant"] #screen-pending > div {
   border-radius: 0.875rem;
   background-color: #18172b;
-  border-color: #322f52;
-  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.45);
+  border-color: rgba(var(--axis-400), 0.3);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.36);
 }
 html[data-ui-style="vibrant"] .kpi-card {
   border-top: 2px solid rgb(var(--axis-600));

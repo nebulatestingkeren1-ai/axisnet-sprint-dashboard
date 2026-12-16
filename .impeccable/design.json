@@ -242,7 +242,7 @@
       "Don't lower micro-text inside operational tables below 12px (0.75rem), re-introduce generic Inter font links, or trigger unrequested celebratory confetti before a user opts in via Theme Studio.",
       "Don't apply semi-transparent bg-white/70 or dark:bg-slate-900/70 glass layers onto sticky table cells or sticky headers where scrolled cells bleed through.",
       "Don't animate dark-mode cards with glowing outer box shadows, spring-bounce easing (cubic-bezier overshoots above 1), or unrequested full-bleed decorative gradients.",
-      "Don't leave bare <img> elements with empty src=\"\" attributes when no avatar exists; remove the attribute or keep avatar initials cleanly visible instead."
+      "Don't leave bare <img> elements with empty src=\"\" or missing src attributes when no avatar exists; assign a zero-network 1x1 transparent SVG data URI placeholder on hidden slots while keeping avatar initials visible."
     ]
   }
 }
