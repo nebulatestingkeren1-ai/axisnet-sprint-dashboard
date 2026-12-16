@@ -94,9 +94,10 @@ html.dark select option {
 .row-highlight {
   animation: highlightPulse 1.2s ease-in-out 2;
 }
-.hidden {
-  display: none !important;
-}
+html.light .theme-icon-sun { display: none; }
+html.light .theme-icon-moon { display: inline-flex; }
+html.dark .theme-icon-sun { display: inline-flex; }
+html.dark .theme-icon-moon { display: none; }
 
 /* =========================================================================
    AXISNET BRAND DOODLE (Google Doodle-Style Seasonal Motion Logo)

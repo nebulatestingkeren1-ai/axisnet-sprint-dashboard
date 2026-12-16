@@ -319,6 +319,7 @@ let myTasksOnly = Boolean(initialViewState.myTasksOnly);
 let backlogViewMode = initialViewState.backlogViewMode === 'kanban' ? 'kanban' : 'table';
 let workloadDisciplineFilter = initialViewState.workloadDisciplineFilter || 'ALL';
 let draggedBacklogId = null;
+let editingFigmaUrlId = null;
 
 let unsubBacklog = null;
 let unsubFinished = null;
@@ -587,18 +588,72 @@ function renderJiraLink(jiraKey, extraClass = '') {
   </a>`;
 }
 
+function normalizeFigmaUrlInput(raw) {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(val) && /^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[\/?#].*)?$/i.test(val)) {
+    return sanitizeHttpUrl(`https://${val}`);
+  }
+  return sanitizeHttpUrl(val);
+}
+
+function isFigmaNeeded(item) {
+  return Boolean(item?.figma) || Boolean(sanitizeHttpUrl(item?.figmaUrl));
+}
+
 function renderFigmaBadge(item) {
+  const needed = isFigmaNeeded(item);
   const url = sanitizeHttpUrl(item?.figmaUrl);
-  if (url) {
-    return `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-pink-50 dark:bg-pink-950/50 hover:bg-pink-100 dark:hover:bg-pink-900/60 text-pink-600 dark:text-pink-300 text-[10px] font-bold underline decoration-pink-400/60 transition" title="Buka Desain Figma">
+  if (needed && url) {
+    return `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-pink-50 dark:bg-pink-950/50 hover:bg-pink-100 dark:hover:bg-pink-900/60 text-pink-700 dark:text-pink-300 border border-pink-200/80 dark:border-pink-800/60 text-[10px] font-bold underline decoration-pink-400/60 transition" title="Buka Desain Figma: ${escapeAttr(url)}">
       <span>Figma</span>
       <i data-lucide="external-link" class="w-2.5 h-2.5"></i>
     </a>`;
   }
-  if (item?.figma) {
-    return `<button type="button" data-action="edit-backlog" data-id="${escapeAttr(item.id)}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-pink-50 dark:bg-pink-950/50 text-pink-600 dark:text-pink-300 text-[10px] font-semibold hover:bg-pink-100 cursor-pointer" title="Klik untuk menambahkan URL Figma">Figma</button>`;
+  if (needed) {
+    return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-pink-50 dark:bg-pink-950/50 text-pink-700 dark:text-pink-300 border border-pink-200/80 dark:border-pink-800/60 text-[10px] font-semibold" title="Figma diperlukan (link belum diisi)">Figma: Need</span>`;
   }
   return '';
+}
+
+function renderFigmaCell(item, canEditFigma) {
+  const needed = isFigmaNeeded(item);
+  const url = sanitizeHttpUrl(item?.figmaUrl);
+  const isEditing = canEditFigma && needed && (!url || editingFigmaUrlId === item.id);
+  const selectCls = needed
+    ? 'bg-pink-50 text-pink-700 border-pink-200 dark:bg-pink-950/50 dark:text-pink-300 dark:border-pink-800'
+    : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
+
+  let urlHtml = '';
+  if (needed) {
+    if (url && !isEditing) {
+      urlHtml = `
+        <div class="mt-1.5 flex items-center gap-1">
+          <a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 flex-1 min-w-0 px-2 py-1 rounded-lg bg-pink-50 dark:bg-pink-950/50 hover:bg-pink-100 dark:hover:bg-pink-900/60 text-pink-700 dark:text-pink-300 border border-pink-200/80 dark:border-pink-800/60 text-[11px] font-bold transition" title="Buka link Figma: ${escapeAttr(url)}">
+            <span class="truncate">Buka Figma</span>
+            <i data-lucide="external-link" class="w-3 h-3 shrink-0"></i>
+          </a>
+          ${canEditFigma ? `<button type="button" data-figma-edit-id="${escapeAttr(item.id)}" class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-pink-600 dark:hover:text-pink-300 cursor-pointer shrink-0 transition" title="Edit link Figma"><i data-lucide="pencil" class="w-3 h-3"></i></button>` : ''}
+        </div>`;
+    } else if (isEditing) {
+      urlHtml = `
+        <div class="mt-1.5 flex items-center gap-1">
+          <input type="url" data-figma-url-input="${escapeAttr(item.id)}" value="${escapeAttr(item.figmaUrl || '')}" placeholder="https://figma.com/..." class="w-full min-w-[115px] px-2 py-1 rounded-lg text-[11px] bg-slate-50 dark:bg-slate-800 border border-pink-200 dark:border-pink-800/70 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-pink-500" />
+          <button type="button" data-figma-save-id="${escapeAttr(item.id)}" class="p-1 rounded-lg bg-pink-600 hover:bg-pink-700 text-white cursor-pointer shrink-0 transition" title="Simpan link Figma"><i data-lucide="circle-check" class="w-3.5 h-3.5"></i></button>
+          ${url ? `<button type="button" data-figma-cancel-id="${escapeAttr(item.id)}" class="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 cursor-pointer shrink-0 transition" title="Batal edit link"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>` : ''}
+        </div>`;
+    } else {
+      urlHtml = `<div class="mt-1 text-[10px] text-slate-400 italic">Link belum diisi</div>`;
+    }
+  }
+
+  return `
+    <select ${canEditFigma ? '' : 'disabled'} data-figma-status-id="${escapeAttr(item.id)}"
+      class="inline-select w-full px-2 py-1 rounded-lg text-xs font-semibold border cursor-pointer focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed ${selectCls}">
+      <option value="no_need" ${!needed ? 'selected' : ''}>No Need</option>
+      <option value="need" ${needed ? 'selected' : ''}>Need</option>
+    </select>
+    ${urlHtml}`;
 }
 
 // Activity Log / Audit Trail Recorder
@@ -2877,6 +2932,151 @@ window.updateBacklogField = async function(id, field, value) {
   }
 };
 
+window.updateFigmaStatus = async function(id, needed) {
+  if (!canEditBacklogField('figma')) {
+    showToast('Hanya Admin & AO yang dapat mengubah status Figma.');
+    renderBacklogTable();
+    return;
+  }
+
+  const nextNeed = Boolean(needed);
+  const prevItem = backlogItems.find(b => b.id === id);
+  const oldFigma = prevItem ? Boolean(prevItem.figma) : false;
+  const oldUrl = prevItem?.figmaUrl || '';
+  const oldEditing = editingFigmaUrlId;
+
+  const patch = {
+    figma: nextNeed,
+    updatedAt: Date.now()
+  };
+  if (!nextNeed) {
+    patch.figmaUrl = '';
+    if (editingFigmaUrlId === id) editingFigmaUrlId = null;
+  } else if (!sanitizeHttpUrl(oldUrl)) {
+    editingFigmaUrlId = id;
+  }
+
+  if (prevItem) {
+    prevItem.figma = nextNeed;
+    if (!nextNeed) prevItem.figmaUrl = '';
+  }
+
+  renderBacklogTable();
+  if (nextNeed && !sanitizeHttpUrl(oldUrl)) {
+    setTimeout(() => {
+      const inp = typeof document.querySelector === 'function'
+        ? document.querySelector(`input[data-figma-url-input="${id}"]`)
+        : null;
+      inp?.focus?.();
+    }, 20);
+  }
+
+  indicateSaving();
+  try {
+    await setDoc(docRef('backlog', id), patch, { merge: true });
+    if (prevItem && oldFigma !== nextNeed) {
+      await recordActivity(
+        'UPDATE',
+        prevItem.jiraKey || prevItem.sprint,
+        prevItem.name,
+        `mengubah Figma Status: "${oldFigma ? 'Need' : 'No Need'}" -> "${nextNeed ? 'Need' : 'No Need'}"`
+      );
+    }
+    indicateSaved();
+  } catch (e) {
+    console.error('updateFigmaStatus error:', e);
+    if (prevItem) {
+      prevItem.figma = oldFigma;
+      prevItem.figmaUrl = oldUrl;
+    }
+    editingFigmaUrlId = oldEditing;
+    renderBacklogTable();
+    indicateSaveError(e);
+  }
+};
+
+window.saveFigmaUrl = async function(id, rawValue) {
+  if (!canEditBacklogField('figmaUrl')) {
+    showToast('Hanya Admin & AO yang dapat mengubah link Figma.');
+    renderBacklogTable();
+    return;
+  }
+
+  const raw = String(rawValue ?? '').trim();
+  let figmaUrl = '';
+  if (raw) {
+    figmaUrl = normalizeFigmaUrlInput(raw);
+    if (!figmaUrl) {
+      showToast('URL Figma tidak valid. Gunakan link https:// atau http://');
+      return;
+    }
+    if (figmaUrl.length > 1000) {
+      showToast('URL Figma terlalu panjang (maks. 1000 karakter).');
+      return;
+    }
+  }
+
+  const prevItem = backlogItems.find(b => b.id === id);
+  const oldFigma = prevItem ? Boolean(prevItem.figma) : false;
+  const oldUrl = prevItem?.figmaUrl || '';
+  const oldEditing = editingFigmaUrlId;
+
+  const patch = {
+    figma: true,
+    figmaUrl,
+    updatedAt: Date.now()
+  };
+
+  if (prevItem) {
+    prevItem.figma = true;
+    prevItem.figmaUrl = figmaUrl;
+  }
+  editingFigmaUrlId = null;
+  renderBacklogTable();
+
+  indicateSaving();
+  try {
+    await setDoc(docRef('backlog', id), patch, { merge: true });
+    if (prevItem && (oldUrl !== figmaUrl || !oldFigma)) {
+      await recordActivity(
+        'UPDATE',
+        prevItem.jiraKey || prevItem.sprint,
+        prevItem.name,
+        figmaUrl ? 'memperbarui Link Figma' : 'mengosongkan Link Figma'
+      );
+    }
+    indicateSaved();
+    showToast(figmaUrl ? 'Link Figma tersimpan' : 'Link Figma dikosongkan');
+  } catch (e) {
+    console.error('saveFigmaUrl error:', e);
+    if (prevItem) {
+      prevItem.figma = oldFigma;
+      prevItem.figmaUrl = oldUrl;
+    }
+    editingFigmaUrlId = oldEditing;
+    renderBacklogTable();
+    indicateSaveError(e);
+  }
+};
+
+window.startEditingFigmaUrl = function(id) {
+  if (!canEditBacklogField('figmaUrl')) return;
+  editingFigmaUrlId = id;
+  renderBacklogTable();
+  setTimeout(() => {
+    const inp = typeof document.querySelector === 'function'
+      ? document.querySelector(`input[data-figma-url-input="${id}"]`)
+      : null;
+    inp?.focus?.();
+    inp?.select?.();
+  }, 20);
+};
+
+window.cancelEditingFigmaUrl = function(id) {
+  if (editingFigmaUrlId === id) editingFigmaUrlId = null;
+  renderBacklogTable();
+};
+
 window.handleNoteTyping = function(id, value) {
   if (!canEditBacklogField('notes')) return;
   pendingNotesDraft[id] = value;
@@ -3925,7 +4125,7 @@ function renderBacklogTable() {
   if (items.length === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="12" class="px-6 py-12 text-center">
+        <td colspan="13" class="px-6 py-12 text-center">
           <div class="max-w-sm mx-auto space-y-2.5">
             <div class="w-10 h-10 mx-auto rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center">
               <i data-lucide="search-x" class="w-5 h-5"></i>
@@ -3954,6 +4154,7 @@ function renderBacklogTable() {
 
   const canEditCat = canEditBacklogField('category');
   const canEditUi = canEditBacklogField('uiDesigner');
+  const canEditFigma = canEditBacklogField('figma');
   const canEditOverall = canEditBacklogField('overallStatus');
   const canEditNotes = canEditBacklogField('notes');
   const canManageRows = canEditAllTabs();
@@ -3979,7 +4180,6 @@ function renderBacklogTable() {
           <div class="font-semibold text-slate-900 dark:text-white leading-snug line-clamp-2" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
           <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
             ${item.jiraKey ? renderJiraLink(item.jiraKey) : ''}
-            ${renderFigmaBadge(item)}
             ${item.isCarryOver ? `<span class="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[10px] font-bold" title="Carry over dari ${escapeAttr(item.carriedFromSprint || 'sprint sebelumnya')}">↪ Carry-over</span>` : ''}
             ${ptsBadge}
           </div>
@@ -4000,6 +4200,7 @@ function renderBacklogTable() {
             </span>
           `}
         </td>
+        <td class="px-2.5 py-3 align-top">${renderFigmaCell(item, canEditFigma)}</td>
         <td class="px-2.5 py-3 whitespace-nowrap">
           <select ${canEditCat ? '' : 'disabled'} data-select-id="${escapeAttr(item.id)}" data-select-field="category"
             class="inline-select px-2 py-1 rounded-lg text-xs font-medium bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed">
@@ -4081,6 +4282,7 @@ function renderBacklogKanban() {
           <div class="flex items-center justify-between gap-1.5">
             <div class="flex items-center gap-1.5 flex-wrap">
               ${item.jiraKey ? renderJiraLink(item.jiraKey) : '<span class="text-[10px] font-mono text-slate-400">NO-JIRA</span>'}
+              ${renderFigmaBadge(item)}
               <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300">${escapeHtml(item.sprint || '—')}</span>
             </div>
             <span class="text-[10px] font-extrabold ${totalPts === 0 && allPics.length > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}">${totalPts} pts</span>
@@ -4149,6 +4351,13 @@ function handleKanbanDrop(e, targetStatus) {
 // =========================================================================
 // 14. BACKLOG MODAL & AUTO-MOVE TO DEPLOY ITEMS (+ AUTO RELEASE ITEMS)
 // =========================================================================
+window.toggleBacklogModalFigmaUrl = function() {
+  const statusEl = document.getElementById('bf-figmaStatus');
+  const wrapEl = document.getElementById('bf-figmaUrlWrap');
+  if (!statusEl || !wrapEl) return;
+  wrapEl.classList.toggle('hidden', statusEl.value !== 'need');
+};
+
 window.openBacklogModal = function(id) {
   if (!canEditAllTabs()) {
     showToast('Hanya Admin & AO yang dapat menambah atau mengedit detail lengkap item.');
@@ -4156,6 +4365,7 @@ window.openBacklogModal = function(id) {
   }
   const modal = document.getElementById('backlogModal');
   const title = document.getElementById('backlogModalTitle');
+  const figmaStatusEl = document.getElementById('bf-figmaStatus');
   if (id) {
     const item = backlogItems.find(b => b.id === id);
     if (!item) return;
@@ -4168,6 +4378,7 @@ window.openBacklogModal = function(id) {
     document.getElementById('bf-category').value = item.category || 'Uncategorized';
     document.getElementById('bf-ui').value = item.uiDesigner || 'N/A';
     document.getElementById('bf-overallStatus').value = item.overallStatus || 'To Do';
+    if (figmaStatusEl) figmaStatusEl.value = isFigmaNeeded(item) ? 'need' : 'no_need';
     document.getElementById('bf-figmaUrl').value = item.figmaUrl || '';
     document.getElementById('bf-notes').value = item.notes || '';
   } else {
@@ -4180,9 +4391,11 @@ window.openBacklogModal = function(id) {
     document.getElementById('bf-category').value = 'New Feature';
     document.getElementById('bf-ui').value = 'N/A';
     document.getElementById('bf-overallStatus').value = 'To Do';
+    if (figmaStatusEl) figmaStatusEl.value = 'no_need';
     document.getElementById('bf-figmaUrl').value = '';
     document.getElementById('bf-notes').value = '';
   }
+  toggleBacklogModalFigmaUrl();
   modal.classList.remove('hidden');
   modal.classList.add('flex');
 };
@@ -4198,10 +4411,16 @@ window.saveBacklogModal = async function(e) {
   if (!canEditAllTabs() || !db) return;
   const id = document.getElementById('bf-id').value;
   const overallStatus = document.getElementById('bf-overallStatus').value;
-  const rawFigma = document.getElementById('bf-figmaUrl').value.trim();
-  const figmaUrl = sanitizeHttpUrl(rawFigma);
-  if (rawFigma && !figmaUrl) {
+  const figmaStatusEl = document.getElementById('bf-figmaStatus');
+  const needFigma = figmaStatusEl ? figmaStatusEl.value === 'need' : Boolean(document.getElementById('bf-figmaUrl').value.trim());
+  const rawFigma = needFigma ? document.getElementById('bf-figmaUrl').value.trim() : '';
+  const figmaUrl = needFigma ? normalizeFigmaUrlInput(rawFigma) : '';
+  if (needFigma && rawFigma && !figmaUrl) {
     showToast('URL Figma harus diawali dengan https:// atau http://');
+    return;
+  }
+  if (needFigma && figmaUrl.length > 1000) {
+    showToast('URL Figma terlalu panjang (maks. 1000 karakter).');
     return;
   }
 
@@ -4215,7 +4434,7 @@ window.saveBacklogModal = async function(e) {
     uiDesigner: document.getElementById('bf-ui').value,
     overallStatus,
     figmaUrl,
-    figma: Boolean(figmaUrl) || Boolean(existing?.figma && !existing?.figmaUrl),
+    figma: needFigma,
     notes: document.getElementById('bf-notes').value.trim()
   };
 
@@ -5596,9 +5815,9 @@ window.exportActiveTabCSV = function() {
     ]);
   } else {
     filename = 'axisnet_sprint_backlog.csv';
-    headers = ['No', 'Feature / Backlog Item', 'Sprint', 'Release', 'UI Designer', 'JIRA Key', 'Category', 'Andro Pts', 'Andro Dev', 'Andro Status', 'iOS Pts', 'iOS Dev', 'iOS Status', 'BE Pts', 'BE Dev', 'BE Status', 'QA Pts', 'QA Dev', 'QA Status', 'Overall Status', 'Notes'];
+    headers = ['No', 'Feature / Backlog Item', 'Sprint', 'Release', 'UI Designer', 'Figma Status', 'Figma URL', 'JIRA Key', 'Category', 'Andro Pts', 'Andro Dev', 'Andro Status', 'iOS Pts', 'iOS Dev', 'iOS Status', 'BE Pts', 'BE Dev', 'BE Status', 'QA Pts', 'QA Dev', 'QA Status', 'Overall Status', 'Notes'];
     rows = getFilteredBacklog().map((i, idx) => [
-      idx + 1, i.name, i.sprint, i.release, i.uiDesigner, i.jiraKey, i.category,
+      idx + 1, i.name, i.sprint, i.release, i.uiDesigner, isFigmaNeeded(i) ? 'Need' : 'No Need', i.figmaUrl || '', i.jiraKey, i.category,
       i.androPts, (i.androDev || []).join(', '), i.androStatus,
       i.iosPts, (i.iosDev || []).join(', '), i.iosStatus,
       i.bePts, (i.beDev || []).join(', '), i.beStatus,
@@ -5623,22 +5842,50 @@ window.exportActiveTabCSV = function() {
   showToast(`Exported ${filename}`);
 };
 
+function applyTheme(isDark, persist = false) {
+  const html = document.documentElement;
+  if (!html) return;
+  const dark = Boolean(isDark);
+  html.classList.toggle('dark', dark);
+  html.classList.toggle('light', !dark);
+  if (html.style) html.style.colorScheme = dark ? 'dark' : 'light';
+  if (persist) {
+    try {
+      localStorage.setItem('axisnet_theme', dark ? 'dark' : 'light');
+    } catch (e) {}
+  }
+
+  const label = dark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+  const btnSet = new Set();
+  if (typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('.theme-toggle-btn').forEach(btn => btnSet.add(btn));
+  }
+  ['themeToggleBtn', 'authThemeToggleBtn'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) btnSet.add(el);
+  });
+  btnSet.forEach(btn => {
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+  });
+}
+
 window.toggleTheme = function() {
   const html = document.documentElement;
   const isDark = html.classList.contains('dark');
-  html.classList.toggle('dark', !isDark);
-  html.classList.toggle('light', isDark);
-  localStorage.setItem('axisnet_theme', !isDark ? 'dark' : 'light');
-  if (activeTab === 'dashboard') renderDashboard();
+  applyTheme(!isDark, true);
+  if (activeTab === 'dashboard' && dashboardInitialized) renderDashboard();
 };
 
 (function initTheme() {
-  const saved = localStorage.getItem('axisnet_theme');
-  const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-  if (saved === 'dark' || (!saved && prefersDark)) {
-    document.documentElement.classList.add('dark');
-    document.documentElement.classList.remove('light');
-  }
+  let saved = null;
+  try {
+    saved = localStorage.getItem('axisnet_theme');
+  } catch (e) {}
+  const prefersDark = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const initialDark = saved === 'dark' || (!saved && prefersDark);
+  applyTheme(initialDark, false);
 })();
 
 function showToast(message, options = null) {
@@ -5702,6 +5949,21 @@ function escapeAttr(str) {
 // 18. EVENT DELEGATION & KEYBOARD SHORTCUTS (SAFE FROM INLINE QUOTE XSS)
 // =========================================================================
 document.addEventListener('keydown', (e) => {
+  if (e.target?.hasAttribute?.('data-figma-url-input')) {
+    const figmaId = e.target.getAttribute('data-figma-url-input');
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      saveFigmaUrl(figmaId, e.target.value);
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      cancelEditingFigmaUrl(figmaId);
+      return;
+    }
+  }
+
   if (e.key === 'Escape') {
     closePickerPopover();
     closeBacklogModal();
@@ -5755,7 +6017,7 @@ document.addEventListener('click', (e) => {
     pp.classList.add('hidden');
   }
 
-  const target = e.target.closest('[data-action], [data-dev-picker-id], [data-ui-picker-id], [data-dev-choice], [data-ui-choice], [data-admin-action], [data-sprint-action], [data-rel-action], [data-jump-backlog], [data-kpi-drill], [data-drill-category], [data-drill-status], [data-pic-card]');
+  const target = e.target.closest('[data-action], [data-dev-picker-id], [data-ui-picker-id], [data-dev-choice], [data-ui-choice], [data-admin-action], [data-sprint-action], [data-rel-action], [data-jump-backlog], [data-kpi-drill], [data-drill-category], [data-drill-status], [data-pic-card], [data-figma-edit-id], [data-figma-save-id], [data-figma-cancel-id]');
   if (!target) return;
 
   if (target.hasAttribute('data-kpi-drill')) {
@@ -5794,6 +6056,22 @@ document.addEventListener('click', (e) => {
     jumpToBacklogItem(target.getAttribute('data-jump-backlog'));
     return;
   }
+  if (target.hasAttribute('data-figma-edit-id')) {
+    startEditingFigmaUrl(target.getAttribute('data-figma-edit-id'));
+    return;
+  }
+  if (target.hasAttribute('data-figma-save-id')) {
+    const fid = target.getAttribute('data-figma-save-id');
+    const inp = typeof document.querySelector === 'function'
+      ? document.querySelector(`input[data-figma-url-input="${fid}"]`)
+      : null;
+    saveFigmaUrl(fid, inp ? inp.value : '');
+    return;
+  }
+  if (target.hasAttribute('data-figma-cancel-id')) {
+    cancelEditingFigmaUrl(target.getAttribute('data-figma-cancel-id'));
+    return;
+  }
 
   const action = target.getAttribute('data-action');
   const id = target.getAttribute('data-id');
@@ -5830,6 +6108,8 @@ document.addEventListener('change', (e) => {
     updateBacklogField(target.getAttribute('data-pts-id'), target.getAttribute('data-pts-field'), pts);
   } else if (target.hasAttribute('data-select-id')) {
     updateBacklogField(target.getAttribute('data-select-id'), target.getAttribute('data-select-field'), target.value);
+  } else if (target.hasAttribute('data-figma-status-id')) {
+    updateFigmaStatus(target.getAttribute('data-figma-status-id'), target.value === 'need');
   } else if (target.hasAttribute('data-deploy-select-id')) {
     updateFinishedField(target.getAttribute('data-deploy-select-id'), target.getAttribute('data-deploy-select-field'), target.value);
   } else if (target.hasAttribute('data-deploy-date-id')) {
