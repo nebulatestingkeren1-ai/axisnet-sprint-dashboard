@@ -1028,7 +1028,7 @@ export function applyBrandDoodle(options = {}) {
   if (authCaption) {
     authCaption.classList.toggle('hidden', !isSpecial);
     if (isSpecial) {
-      authCaption.innerHTML = `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/20 backdrop-blur transition cursor-pointer"><span>${escapeHtml(theme.badgeGlyph)}</span><span>${escapeHtml(theme.shortName)}</span><span class="opacity-75">• Ganti Tema</span></span>`;
+      authCaption.innerHTML = `<span class="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/20 transition cursor-pointer"><span>${escapeHtml(theme.badgeGlyph)}</span><span>${escapeHtml(theme.shortName)}</span><span class="opacity-85">• Ganti Tema</span></span>`;
       authCaption.title = greeting;
     }
   }
