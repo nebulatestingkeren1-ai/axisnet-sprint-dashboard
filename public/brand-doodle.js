@@ -905,6 +905,50 @@ function isReducedMotionEnabled() {
   }
 }
 
+const syncConfig = {
+  canEdit: null,
+  onChange: null
+};
+
+function canModifyBrandDoodle() {
+  if (typeof syncConfig.canEdit === 'function') {
+    try { return Boolean(syncConfig.canEdit()); } catch (e) { return false; }
+  }
+  return true;
+}
+
+export function configureBrandDoodleSync(options = {}) {
+  if ('canEdit' in options) {
+    syncConfig.canEdit = typeof options.canEdit === 'function' ? options.canEdit : null;
+  }
+  if ('onChange' in options) {
+    syncConfig.onChange = typeof options.onChange === 'function' ? options.onChange : null;
+  }
+}
+
+export function getBrandDoodleSnapshot() {
+  const savedMode = readStorage(STORAGE_MODE_KEY, 'auto');
+  return {
+    doodleMode: savedMode !== 'auto' && THEME_BY_ID.has(savedMode) ? savedMode : 'auto',
+    doodleCustomNote: readStorage(STORAGE_NOTE_KEY, '').slice(0, 80),
+    doodleReducedMotion: isReducedMotionEnabled()
+  };
+}
+
+export function applyGlobalBrandDoodleConfig(config) {
+  if (!config || typeof config !== 'object') return applyBrandDoodle({ animateSwap: false });
+  if (typeof config.doodleMode === 'string' && (config.doodleMode === 'auto' || THEME_BY_ID.has(config.doodleMode))) {
+    writeStorage(STORAGE_MODE_KEY, config.doodleMode);
+  }
+  if (typeof config.doodleCustomNote === 'string') {
+    writeStorage(STORAGE_NOTE_KEY, config.doodleCustomNote.slice(0, 80));
+  }
+  if (typeof config.doodleReducedMotion === 'boolean') {
+    writeStorage(STORAGE_MOTION_KEY, config.doodleReducedMotion ? '1' : '0');
+  }
+  return applyBrandDoodle({ animateSwap: false });
+}
+
 function getCustomCelebrationNote() {
   return readStorage(STORAGE_NOTE_KEY, '').trim().slice(0, 80);
 }
@@ -1000,7 +1044,7 @@ export function applyBrandDoodle(options = {}) {
     }
   }
 
-  const labelText = `${theme.name} — ${greeting} (Klik untuk ganti tema logo)`;
+  const labelText = `${theme.name} — ${greeting}`;
   for (const btnId of ['headerBrandLogoBtn', 'authBrandLogoBtn']) {
     const btn = document.getElementById(btnId);
     if (!btn) continue;
@@ -1018,7 +1062,7 @@ export function applyBrandDoodle(options = {}) {
   if (headerCaption) {
     headerCaption.classList.toggle('hidden', !isSpecial);
     if (isSpecial) {
-      headerCaption.className = `inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer hover:opacity-90 ${theme.pillClass}`;
+      headerCaption.className = `inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap truncate max-w-[260px] ${theme.pillClass}`;
       headerCaption.innerHTML = `<span>${escapeHtml(theme.badgeGlyph)}</span><span>${escapeHtml(theme.shortName)}</span>`;
       headerCaption.title = greeting;
     }
@@ -1028,7 +1072,7 @@ export function applyBrandDoodle(options = {}) {
   if (authCaption) {
     authCaption.classList.toggle('hidden', !isSpecial);
     if (isSpecial) {
-      authCaption.innerHTML = `<span class="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/20 transition cursor-pointer"><span>${escapeHtml(theme.badgeGlyph)}</span><span>${escapeHtml(theme.shortName)}</span><span class="opacity-85">• Ganti Tema</span></span>`;
+      authCaption.innerHTML = `<span class="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/15 text-white border border-white/20"><span>${escapeHtml(theme.badgeGlyph)}</span><span>${escapeHtml(theme.shortName)}</span></span>`;
       authCaption.title = greeting;
     }
   }
@@ -1102,14 +1146,31 @@ export function applyBrandDoodle(options = {}) {
   return state;
 }
 
-function positionBrandDoodlePopover(triggerEl) {
+function positionBrandDoodlePopover(triggerEl, source = 'profile') {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
   const pop = document.getElementById('brandDoodlePopover');
-  if (!pop || !triggerEl?.getBoundingClientRect) return;
+  if (!pop) return;
 
-  const rect = triggerEl.getBoundingClientRect();
+  let anchoredToProfile = source === 'profile';
+  let rect = triggerEl?.getBoundingClientRect ? triggerEl.getBoundingClientRect() : null;
+  if (!rect || (rect.width === 0 && rect.height === 0)) {
+    const profileBtn = document.getElementById('profileBtn');
+    const profileRect = profileBtn?.getBoundingClientRect ? profileBtn.getBoundingClientRect() : null;
+    if (profileRect && (profileRect.width > 0 || profileRect.height > 0)) {
+      rect = profileRect;
+      anchoredToProfile = true;
+    } else {
+      rect = {
+        left: 16,
+        right: window.innerWidth - 16,
+        bottom: 56
+      };
+    }
+  }
+
   const popWidth = Math.min(340, Math.max(260, window.innerWidth - 24));
-  const left = Math.max(12, Math.min(rect.left, window.innerWidth - popWidth - 12));
+  const preferredLeft = anchoredToProfile ? (rect.right - popWidth) : rect.left;
+  const left = Math.max(12, Math.min(preferredLeft, window.innerWidth - popWidth - 12));
 
   pop.style.width = `${popWidth}px`;
   pop.style.left = `${left}px`;
@@ -1127,15 +1188,19 @@ export function closeBrandDoodlePopover() {
   if (typeof document === 'undefined') return;
   const pop = document.getElementById('brandDoodlePopover');
   if (pop) pop.classList.add('hidden');
-  for (const id of ['headerBrandLogoBtn', 'authBrandLogoBtn']) {
+  for (const id of ['brandDoodleProfileBtn', 'headerBrandLogoBtn', 'authBrandLogoBtn']) {
     const btn = document.getElementById(id);
     if (btn) btn.setAttribute('aria-expanded', 'false');
   }
 }
 
-function toggleBrandDoodlePopover(event, source = 'header') {
+function toggleBrandDoodlePopover(event, source = 'profile') {
   if (event?.stopPropagation) event.stopPropagation();
   if (typeof document === 'undefined') return;
+  if (!canModifyBrandDoodle()) {
+    closeBrandDoodlePopover();
+    return;
+  }
 
   const pop = document.getElementById('brandDoodlePopover');
   if (!pop) return;
@@ -1159,18 +1224,21 @@ function toggleBrandDoodlePopover(event, source = 'header') {
   } catch (e) {}
   pop.classList.add('doodle-popover-enter');
 
-  const fallbackBtnId = source === 'auth' ? 'authBrandLogoBtn' : 'headerBrandLogoBtn';
+  const fallbackBtnId = source === 'profile'
+    ? 'brandDoodleProfileBtn'
+    : (source === 'auth' ? 'authBrandLogoBtn' : 'headerBrandLogoBtn');
   const triggerEl = event?.currentTarget || document.getElementById(fallbackBtnId);
+  positionBrandDoodlePopover(triggerEl, source);
   if (triggerEl) {
-    positionBrandDoodlePopover(triggerEl);
     triggerEl.setAttribute('aria-expanded', 'true');
   }
 }
 
 function selectBrandDoodleTheme(themeId) {
-  if (!THEME_BY_ID.has(themeId)) return;
+  if (!canModifyBrandDoodle() || !THEME_BY_ID.has(themeId)) return;
   writeStorage(STORAGE_MODE_KEY, themeId);
   applyBrandDoodle({ animateSwap: true });
+  syncConfig.onChange?.(getBrandDoodleSnapshot(), { debounced: false });
   if (themeId === 'celebration' && typeof document !== 'undefined') {
     const inp = document.getElementById('doodleCustomNoteInput');
     if (inp) setTimeout(() => inp.focus(), 40);
@@ -1178,23 +1246,29 @@ function selectBrandDoodleTheme(themeId) {
 }
 
 function resetBrandDoodleAuto() {
+  if (!canModifyBrandDoodle()) return;
   writeStorage(STORAGE_MODE_KEY, 'auto');
   applyBrandDoodle({ animateSwap: true });
+  syncConfig.onChange?.(getBrandDoodleSnapshot(), { debounced: false });
 }
 
 function saveBrandDoodleCustomNote(value) {
+  if (!canModifyBrandDoodle()) return;
   const clean = String(value ?? '').slice(0, 80);
   writeStorage(STORAGE_NOTE_KEY, clean);
   const currentMode = readStorage(STORAGE_MODE_KEY, 'auto');
   if (currentMode === 'celebration') {
     applyBrandDoodle({ animateSwap: false });
   }
+  syncConfig.onChange?.(getBrandDoodleSnapshot(), { debounced: true });
 }
 
 function toggleBrandDoodleMotion() {
+  if (!canModifyBrandDoodle()) return;
   const next = !isReducedMotionEnabled();
   writeStorage(STORAGE_MOTION_KEY, next ? '1' : '0');
   applyBrandDoodle({ animateSwap: false });
+  syncConfig.onChange?.(getBrandDoodleSnapshot(), { debounced: false });
 }
 
 if (typeof window !== 'undefined') {
@@ -1205,6 +1279,9 @@ if (typeof window !== 'undefined') {
   window.saveBrandDoodleCustomNote = saveBrandDoodleCustomNote;
   window.toggleBrandDoodleMotion = toggleBrandDoodleMotion;
   window.applyBrandDoodle = applyBrandDoodle;
+  window.configureBrandDoodleSync = configureBrandDoodleSync;
+  window.applyGlobalBrandDoodleConfig = applyGlobalBrandDoodleConfig;
+  window.getBrandDoodleSnapshot = getBrandDoodleSnapshot;
 }
 
 if (typeof document !== 'undefined') {
@@ -1220,6 +1297,7 @@ if (typeof document !== 'undefined') {
   document.addEventListener('click', (e) => {
     const pop = document.getElementById('brandDoodlePopover');
     if (!pop || pop.classList.contains('hidden')) return;
+    const profileBtn = document.getElementById('brandDoodleProfileBtn');
     const headerBtn = document.getElementById('headerBrandLogoBtn');
     const authBtn = document.getElementById('authBrandLogoBtn');
     const headerCap = document.getElementById('headerHolidayCaption');
@@ -1227,6 +1305,7 @@ if (typeof document !== 'undefined') {
     const t = e.target;
     if (
       pop.contains(t)
+      || profileBtn?.contains(t)
       || headerBtn?.contains(t)
       || authBtn?.contains(t)
       || headerCap?.contains(t)

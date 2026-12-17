@@ -106,12 +106,20 @@ rules_version = '2';
 //      - isActive: bool (optional)
 //
 // 8. Collection: settings
-//    Document ID: 'seed_meta' | 'workspace'
+//    Document ID: 'seed_meta' | 'workspace' | 'branding'
 //    Fields ('seed_meta'):
 //      - initialized: bool (required)
 //      - seededAt: int (optional, epoch ms >= 0)
 //    Fields ('workspace'):
 //      - jiraBaseUrl: string (required, http(s) URL, <= 1000 chars)
+//    Fields ('branding') [Public get, Admin-only write/delete, zero PII]:
+//      - uiStyle: string (required, enum: ['glass', 'linear', 'vibrant'])
+//      - uiAccent: string (required, enum: ['violet', 'ocean', 'emerald', 'coral', 'amber'])
+//      - uiConfetti: bool (required)
+//      - doodleMode: string (required, enum: ['auto', 'default', 'new_year', 'imlek', 'valentine', 'ramadan', 'nyepi', 'idul_fitri', 'kartini', 'waisak', 'idul_adha', 'independence', 'batik', 'halloween', 'christmas', 'celebration'])
+//      - doodleCustomNote: string (required, 0..80 chars)
+//      - doodleReducedMotion: bool (required)
+//      - updatedAt: int (required, epoch ms >= 0)
 //
 // 9. Collection: presence
 //    Document ID: <lowercase_email>
@@ -521,6 +529,28 @@ service cloud.firestore {
       );
     }
 
+    function isValidBrandingSettings(data) {
+      return hasOnlyAllowedFields(data, [
+          'uiStyle', 'uiAccent', 'uiConfetti',
+          'doodleMode', 'doodleCustomNote', 'doodleReducedMotion', 'updatedAt'
+        ])
+        && hasRequiredFields(data, [
+          'uiStyle', 'uiAccent', 'uiConfetti',
+          'doodleMode', 'doodleCustomNote', 'doodleReducedMotion', 'updatedAt'
+        ])
+        && data.uiStyle in ['glass', 'linear', 'vibrant']
+        && data.uiAccent in ['violet', 'ocean', 'emerald', 'coral', 'amber']
+        && data.uiConfetti is bool
+        && data.doodleMode in [
+          'auto', 'default', 'new_year', 'imlek', 'valentine', 'ramadan',
+          'nyepi', 'idul_fitri', 'kartini', 'waisak', 'idul_adha',
+          'independence', 'batik', 'halloween', 'christmas', 'celebration'
+        ]
+        && isValidString(data.doodleCustomNote, 0, 80)
+        && data.doodleReducedMotion is bool
+        && isValidEpochMs(data.updatedAt);
+    }
+
     function isValidPresence(data, emailDocId) {
       return emailDocId == emailDocId.lower()
         && hasOnlyAllowedFields(data, ['email', 'displayName', 'photoURL', 'role', 'activeTab', 'lastSeen'])
@@ -729,12 +759,16 @@ service cloud.firestore {
         allow delete: if isAoOrAdmin();
       }
 
-      // Workspace & Seed Settings ('seed_meta', 'workspace')
+      // Workspace, Seed & Global Branding Settings ('seed_meta', 'workspace', 'branding')
+      // Note: 'branding' allows exact-doc public `get` (zero PII) so login/pending/approved
+      // screens immediately show global theme & logo; writable/deletable only by isAdmin().
       match /settings/{id} {
-        allow read: if isApproved();
-        allow create, update: if isAoOrAdmin()
-          && isValidSettings(id, request.resource.data);
-        allow delete: if isAoOrAdmin() && id in ['seed_meta', 'workspace'];
+        allow get: if id == 'branding' || isApproved();
+        allow list: if isApproved();
+        allow create, update: if (id == 'branding' && isAdmin() && isValidBrandingSettings(request.resource.data))
+          || (id in ['seed_meta', 'workspace'] && isAoOrAdmin() && isValidSettings(id, request.resource.data));
+        allow delete: if (id == 'branding' && isAdmin())
+          || (id in ['seed_meta', 'workspace'] && isAoOrAdmin());
       }
 
       // Admin-only Notification & Integration Settings ('email_notifications')

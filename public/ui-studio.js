@@ -81,6 +81,49 @@ const STYLE_BY_ID = new Map(UI_STYLE_PRESETS.map((s) => [s.id, s]));
 const ACCENT_BY_ID = new Map(UI_ACCENT_PRESETS.map((a) => [a.id, a]));
 const lastKpiValues = new Map();
 
+const syncConfig = {
+  canEdit: null,
+  onChange: null
+};
+
+function canModifyUiStudio() {
+  if (typeof syncConfig.canEdit === 'function') {
+    try { return Boolean(syncConfig.canEdit()); } catch (e) { return false; }
+  }
+  return true;
+}
+
+export function configureUiStudioSync(options = {}) {
+  if ('canEdit' in options) {
+    syncConfig.canEdit = typeof options.canEdit === 'function' ? options.canEdit : null;
+  }
+  if ('onChange' in options) {
+    syncConfig.onChange = typeof options.onChange === 'function' ? options.onChange : null;
+  }
+}
+
+export function getUiStudioSnapshot() {
+  return {
+    uiStyle: getActiveUiStyle(),
+    uiAccent: getActiveUiAccent(),
+    uiConfetti: isConfettiEnabled()
+  };
+}
+
+export function applyGlobalUiStudioConfig(config) {
+  if (!config || typeof config !== 'object') return applyUiStudioPreferences();
+  if (typeof config.uiStyle === 'string' && STYLE_BY_ID.has(config.uiStyle)) {
+    writeStorage(STORAGE_STYLE_KEY, config.uiStyle);
+  }
+  if (typeof config.uiAccent === 'string' && ACCENT_BY_ID.has(config.uiAccent)) {
+    writeStorage(STORAGE_ACCENT_KEY, config.uiAccent);
+  }
+  if (typeof config.uiConfetti === 'boolean') {
+    writeStorage(STORAGE_CONFETTI_KEY, config.uiConfetti ? '1' : '0');
+  }
+  return applyUiStudioPreferences();
+}
+
 function readStorage(key, fallback = '') {
   try {
     if (typeof localStorage === 'undefined') return fallback;
@@ -239,9 +282,13 @@ export function closeUiStudioPopover() {
   }
 }
 
-function toggleUiStudioPopover(event, source = 'header') {
+function toggleUiStudioPopover(event, source = 'profile') {
   if (event?.stopPropagation) event.stopPropagation();
   if (typeof document === 'undefined') return;
+  if (!canModifyUiStudio()) {
+    closeUiStudioPopover();
+    return;
+  }
 
   const pop = document.getElementById('uiStudioPopover');
   if (!pop) return;
@@ -274,28 +321,34 @@ function toggleUiStudioPopover(event, source = 'header') {
 }
 
 function selectUiStyle(styleId) {
-  if (!STYLE_BY_ID.has(styleId)) return;
+  if (!canModifyUiStudio() || !STYLE_BY_ID.has(styleId)) return;
   writeStorage(STORAGE_STYLE_KEY, styleId);
   applyUiStudioPreferences();
+  syncConfig.onChange?.(getUiStudioSnapshot());
 }
 
 function selectUiAccent(accentId) {
-  if (!ACCENT_BY_ID.has(accentId)) return;
+  if (!canModifyUiStudio() || !ACCENT_BY_ID.has(accentId)) return;
   writeStorage(STORAGE_ACCENT_KEY, accentId);
   applyUiStudioPreferences();
+  syncConfig.onChange?.(getUiStudioSnapshot());
 }
 
 function toggleUiConfetti() {
+  if (!canModifyUiStudio()) return;
   const next = !isConfettiEnabled();
   writeStorage(STORAGE_CONFETTI_KEY, next ? '1' : '0');
   applyUiStudioPreferences();
+  syncConfig.onChange?.(getUiStudioSnapshot());
 }
 
 function resetUiStudioDefaults() {
+  if (!canModifyUiStudio()) return;
   writeStorage(STORAGE_STYLE_KEY, 'glass');
   writeStorage(STORAGE_ACCENT_KEY, 'violet');
   writeStorage(STORAGE_CONFETTI_KEY, '0');
   applyUiStudioPreferences();
+  syncConfig.onChange?.(getUiStudioSnapshot());
 }
 
 function formatCounterValue(val, decimals, suffix) {
@@ -378,6 +431,7 @@ export function celebrateTaskCompletion(options = {}) {
 }
 
 function testUiConfetti() {
+  if (!canModifyUiStudio()) return;
   celebrateTaskCompletion({ force: true });
 }
 
@@ -392,6 +446,9 @@ if (typeof window !== 'undefined') {
   window.celebrateTaskCompletion = celebrateTaskCompletion;
   window.testUiConfetti = testUiConfetti;
   window.applyUiStudioPreferences = applyUiStudioPreferences;
+  window.configureUiStudioSync = configureUiStudioSync;
+  window.applyGlobalUiStudioConfig = applyGlobalUiStudioConfig;
+  window.getUiStudioSnapshot = getUiStudioSnapshot;
 }
 
 if (typeof document !== 'undefined') {

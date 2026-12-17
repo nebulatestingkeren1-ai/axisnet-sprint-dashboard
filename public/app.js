@@ -339,6 +339,10 @@ let unsubActivityLogs = null;
 let unsubSettings = null;
 let unsubEmailSettings = null;
 let unsubUserWatch = null;
+let unsubGlobalBranding = null;
+let brandingSaveTimer = null;
+let pendingBrandingSave = false;
+let brandingToastAt = 0;
 
 function getDefaultDashboardUrl() {
   try {
@@ -853,7 +857,101 @@ function showScreen(name) {
     const el = document.getElementById(`screen-${n}`);
     if (el) el.classList.toggle('hidden', n !== name);
   });
+  if (name !== 'app') {
+    window.closeUiStudioPopover?.();
+    window.closeBrandDoodlePopover?.();
+    document.getElementById('uiStudioBtn')?.classList.add('hidden');
+    document.getElementById('brandDoodleProfileBtn')?.classList.add('hidden');
+  }
   safeCreateIcons();
+}
+
+function canEditGlobalBranding() {
+  return Boolean(
+    currentUserProfile
+    && currentUserProfile.status !== 'pending'
+    && currentUserProfile.status !== 'rejected'
+    && isAdmin()
+  );
+}
+
+function buildGlobalBrandingPayload() {
+  const uiSnap = window.getUiStudioSnapshot?.() || { uiStyle: 'glass', uiAccent: 'violet', uiConfetti: false };
+  const doodleSnap = window.getBrandDoodleSnapshot?.() || { doodleMode: 'auto', doodleCustomNote: '', doodleReducedMotion: false };
+  return {
+    uiStyle: String(uiSnap.uiStyle || 'glass'),
+    uiAccent: String(uiSnap.uiAccent || 'violet'),
+    uiConfetti: Boolean(uiSnap.uiConfetti),
+    doodleMode: String(doodleSnap.doodleMode || 'auto'),
+    doodleCustomNote: String(doodleSnap.doodleCustomNote || '').slice(0, 80),
+    doodleReducedMotion: Boolean(doodleSnap.doodleReducedMotion),
+    updatedAt: Date.now()
+  };
+}
+
+async function flushGlobalBrandingSave(silent = false) {
+  if (brandingSaveTimer) {
+    clearTimeout(brandingSaveTimer);
+    brandingSaveTimer = null;
+  }
+  pendingBrandingSave = false;
+  if (!canEditGlobalBranding() || !db) return;
+
+  indicateSaving('Menyimpan tema global...');
+  try {
+    await setDoc(docRef('settings', 'branding'), buildGlobalBrandingPayload());
+    indicateSaved();
+    if (!silent && Date.now() - brandingToastAt > 2500) {
+      brandingToastAt = Date.now();
+      showToast('Tema & logo global diperbarui untuk semua user');
+    }
+  } catch (err) {
+    console.error('Save global branding failed:', err);
+    indicateSaveError(err);
+  }
+}
+
+function scheduleGlobalBrandingSave(debounced = false) {
+  if (!canEditGlobalBranding() || !db) return;
+  if (brandingSaveTimer) {
+    clearTimeout(brandingSaveTimer);
+    brandingSaveTimer = null;
+  }
+  if (debounced) {
+    pendingBrandingSave = true;
+    brandingSaveTimer = setTimeout(() => {
+      flushGlobalBrandingSave(true);
+    }, 450);
+  } else {
+    flushGlobalBrandingSave(false);
+  }
+}
+
+function bindGlobalBrandingControls() {
+  window.configureUiStudioSync?.({
+    canEdit: canEditGlobalBranding,
+    onChange: () => scheduleGlobalBrandingSave(false)
+  });
+  window.configureBrandDoodleSync?.({
+    canEdit: canEditGlobalBranding,
+    onChange: (_snap, meta) => scheduleGlobalBrandingSave(Boolean(meta?.debounced))
+  });
+}
+
+function startGlobalBrandingListener() {
+  if (!db || unsubGlobalBranding) return;
+  try {
+    unsubGlobalBranding = onSnapshot(docRef('settings', 'branding'), (snap) => {
+      if (!snap.exists()) return;
+      const data = snap.data() || {};
+      window.applyGlobalUiStudioConfig?.(data);
+      window.applyGlobalBrandDoodleConfig?.(data);
+    }, (err) => {
+      console.warn('Global branding sync unavailable:', err?.code || err);
+    });
+  } catch (err) {
+    console.warn('Global branding listener failed to attach:', err?.code || err);
+  }
 }
 
 function showAuthAlert(msg) {
@@ -1009,11 +1107,13 @@ function getProviderBadgeHtml(provider, longLabel = false) {
 }
 
 async function bootstrapFirebaseAuth() {
+  bindGlobalBrandingControls();
   if (!auth || !db) {
     showScreen('auth');
     showAuthError('Konfigurasi Firebase gagal dimuat.');
     return;
   }
+  startGlobalBrandingListener();
 
   try {
     try {
@@ -1509,6 +1609,15 @@ function teardownDashboardListeners() {
 }
 
 window.handleLogout = async function() {
+  if (pendingBrandingSave) {
+    try { await flushGlobalBrandingSave(true); } catch (e) {}
+  }
+  if (brandingSaveTimer) {
+    clearTimeout(brandingSaveTimer);
+    brandingSaveTimer = null;
+  }
+  pendingBrandingSave = false;
+
   const email = currentUserProfile?.email || currentSession?.email;
   const name = currentUserProfile?.displayName || currentSession?.name;
   await removeMyPresence();
@@ -1523,6 +1632,10 @@ window.handleLogout = async function() {
   currentUserProfile = null;
   const pp = document.getElementById('profilePopover');
   if (pp) pp.classList.add('hidden');
+  window.closeUiStudioPopover?.();
+  window.closeBrandDoodlePopover?.();
+  document.getElementById('uiStudioBtn')?.classList.add('hidden');
+  document.getElementById('brandDoodleProfileBtn')?.classList.add('hidden');
   showAuthAlert('');
   showAuthError('');
   showAuthInfo('');
@@ -1810,9 +1923,18 @@ function updateHeaderForUser() {
   const adminBtn = document.getElementById('adminPanelBtn');
   const adminTabBtn = document.getElementById('tab-btn-accounts');
   const resetBtn = document.getElementById('resetSeedBtn');
+  const uiStudioBtn = document.getElementById('uiStudioBtn');
+  const brandDoodleProfileBtn = document.getElementById('brandDoodleProfileBtn');
+  const canBrandAdmin = canEditGlobalBranding();
   if (adminBtn) adminBtn.classList.toggle('hidden', !isAdmin());
   if (adminTabBtn) adminTabBtn.classList.toggle('hidden', !isAdmin());
   if (resetBtn) resetBtn.classList.toggle('hidden', !isAdmin());
+  if (uiStudioBtn) uiStudioBtn.classList.toggle('hidden', !canBrandAdmin);
+  if (brandDoodleProfileBtn) brandDoodleProfileBtn.classList.toggle('hidden', !canBrandAdmin);
+  if (!canBrandAdmin) {
+    window.closeUiStudioPopover?.();
+    window.closeBrandDoodlePopover?.();
+  }
 
   const devBanner = document.getElementById('devRoleOnboardingBanner');
   if (devBanner) {
@@ -6442,18 +6564,22 @@ document.addEventListener('drop', (e) => {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     flushAllPendingNotes();
+    if (pendingBrandingSave) flushGlobalBrandingSave(true);
   }
 });
 
 window.addEventListener('pagehide', () => {
   flushAllPendingNotes();
+  if (pendingBrandingSave) flushGlobalBrandingSave(true);
 });
 
 window.addEventListener('beforeunload', () => {
   flushAllPendingNotes();
+  if (pendingBrandingSave) flushGlobalBrandingSave(true);
   try { removeMyPresence(); } catch (e) {}
 });
 
+bindGlobalBrandingControls();
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => bootstrapFirebaseAuth());
 } else {
