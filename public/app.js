@@ -49,7 +49,16 @@ import {
   getRemainingDays,
   formatDsDateStamp,
   normalizeRole,
-  getRoleLabel
+  getRoleLabel,
+  getTodayWibIsoDate,
+  diffDaysIso,
+  incrementReleaseVersion,
+  formatMonthYearFromIso,
+  resolveActiveReleaseSchedule,
+  sanitizeReleaseVersionDoc,
+  parseCsvText,
+  mapCsvRowsToBacklogItems,
+  parseWorkspaceBackupJson
 } from './js/utils.js';
 import {
   DEV_OPTIONS,
@@ -89,9 +98,11 @@ import {
   getFilteredReleaseItems,
   renderReleaseItemsView,
   renderReleaseVersionModalList,
+  getActiveReleaseSchedule,
+  syncReleaseRolloverIfNeeded,
+  resetReleaseRolloverGuard,
   initReleasesModule
 } from './js/releases.js';
-import { parseCsvText, mapCsvRowsToBacklogItems, parseWorkspaceBackupJson } from './js/utils.js';
 
 // =========================================================================
 // 1. CONSTANTS & APPLICATION STATE
@@ -202,6 +213,7 @@ let emailNotifSettings = defaultEmailNotifSettings();
 
 let presenceInterval = null;
 let presenceRefreshInterval = null;
+let releaseRolloverInterval = null;
 let syncSavedTimeout = null;
 const noteTimers = {};
 const releaseNoteTimers = {};
@@ -310,8 +322,8 @@ function getFrontendPlatforms(item) {
 
 function getDefaultNextReleaseVersion() {
   const list = releaseVersions.length > 0 ? releaseVersions : INITIAL_RELEASE_VERSIONS;
-  const next = list.find(r => r.isNextRelease) || list[0];
-  return next ? next.version : 'v.11.4';
+  const resolved = resolveActiveReleaseSchedule(list);
+  return resolved.activeRelease ? resolved.activeRelease.version : 'v.11.4';
 }
 
 // Clickable JIRA & Figma Link Helpers
@@ -1319,7 +1331,9 @@ function teardownDashboardListeners() {
   destroyDashboardCharts();
   if (presenceInterval) { clearInterval(presenceInterval); presenceInterval = null; }
   if (presenceRefreshInterval) { clearInterval(presenceRefreshInterval); presenceRefreshInterval = null; }
+  if (releaseRolloverInterval) { clearInterval(releaseRolloverInterval); releaseRolloverInterval = null; }
   if (syncSavedTimeout) { clearTimeout(syncSavedTimeout); syncSavedTimeout = null; }
+  resetReleaseRolloverGuard();
 
   clearPendingNotesAndTimers();
 
@@ -1532,6 +1546,7 @@ function startRealtimeListeners() {
     releaseVersions = snap.docs
       .map(d => ({ id: d.id, ...d.data() }))
       .sort((a, b) => compareNaturalDesc(a.version, b.version));
+    syncReleaseRolloverIfNeeded(ctx);
     updateNextReleaseBanner(ctx);
     populateGlobalFilters();
     renderReleaseItemsView(ctx);
@@ -1597,6 +1612,11 @@ async function enterDashboard() {
     await seedIfEmpty();
     startRealtimeListeners();
     startPresenceHeartbeat();
+    if (releaseRolloverInterval) clearInterval(releaseRolloverInterval);
+    releaseRolloverInterval = setInterval(() => {
+      if (dashboardInitialized) syncReleaseRolloverIfNeeded(ctx);
+    }, 60000);
+    if (typeof releaseRolloverInterval?.unref === 'function') releaseRolloverInterval.unref();
   }
 
   updateMyTasksButtonUI();
@@ -2814,7 +2834,10 @@ window.switchTab = function(tab) {
     }
   });
   if (tab === 'dashboard') renderDashboard(ctx);
-  if (tab === 'releases') renderReleaseItemsView(ctx);
+  if (tab === 'releases') {
+    syncReleaseRolloverIfNeeded(ctx);
+    renderReleaseItemsView(ctx);
+  }
   if (tab === 'accounts' && isAdmin()) window.updateAdminBadgesAndLists?.();
   sendPresenceHeartbeat();
   safeCreateIcons();
@@ -4200,6 +4223,8 @@ document.addEventListener('change', (e) => {
     updateSprintDates(target.getAttribute('data-id'), target.getAttribute('data-sprint-date'), target.value);
   } else if (target.hasAttribute('data-rel-target-id')) {
     window.updateReleaseVersionTarget?.(target.getAttribute('data-rel-target-id'), target.value);
+  } else if (target.hasAttribute('data-rel-date-id')) {
+    window.updateReleaseVersionDate?.(target.getAttribute('data-rel-date-id'), target.value);
   }
 });
 
@@ -4246,6 +4271,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     flushAllPendingNotes();
     if (pendingBrandingSave) flushGlobalBrandingSave(true);
+  } else if (document.visibilityState === 'visible' && dashboardInitialized) {
+    syncReleaseRolloverIfNeeded(ctx);
   }
 });
 
@@ -4418,5 +4445,20 @@ export const __test = {
   setBacklogItems: (b) => { backlogItems = b; },
   setDeployItems: (d) => { deployItems = d; },
   setReleaseItems: (r) => { releaseItems = r; },
-  setStoredDeployItems: (s) => { storedDeployItems = s; }
+  setStoredDeployItems: (s) => { storedDeployItems = s; },
+  getTodayWibIsoDate,
+  diffDaysIso,
+  incrementReleaseVersion,
+  formatMonthYearFromIso,
+  resolveActiveReleaseSchedule,
+  sanitizeReleaseVersionDoc,
+  getActiveReleaseSchedule: (todayIso) => getActiveReleaseSchedule(ctx, todayIso),
+  syncReleaseRolloverIfNeeded: (todayIso) => syncReleaseRolloverIfNeeded(ctx, todayIso),
+  updateActiveReleaseDate: window.updateActiveReleaseDate,
+  updateReleaseVersionDate: window.updateReleaseVersionDate,
+  showAllReleaseVersions: window.showAllReleaseVersions,
+  renderReleaseItemsView: () => renderReleaseItemsView(ctx),
+  getFilteredReleaseItems: () => getFilteredReleaseItems(ctx),
+  getDefaultNextReleaseVersion,
+  resetReleaseRolloverGuard
 };

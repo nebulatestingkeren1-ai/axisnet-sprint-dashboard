@@ -971,10 +971,15 @@
               Release Items (Frontend Delivery Queue)
             </h2>
             <p class="text-xs text-slate-200 max-w-2xl">
-              Daftar ini <strong class="text-white">terisi otomatis</strong> dari tab <strong class="text-white">Sprint Backlog</strong> yang berstatus <strong class="text-white">Done</strong> dan memiliki pengerjaan <strong class="text-white">FE (Android / iOS)</strong>. Kamu dapat mengganti <strong class="text-white">Release Version</strong> masing-masing item langsung di tabel ini.
+              Daftar ini <strong class="text-white">terisi otomatis</strong> dari tab <strong class="text-white">Sprint Backlog</strong> yang berstatus <strong class="text-white">Done</strong> dan memiliki pengerjaan <strong class="text-white">FE (Android / iOS)</strong>. Jika tanggal Next Release sudah lewat, sistem otomatis berpindah ke release berikutnya beserta item versinya.
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <label for="activeReleaseDateInput" class="text-xs font-bold text-slate-100 whitespace-nowrap">
+              Tgl Release <span id="activeReleaseDateVersionLabel" class="font-mono text-white">v.11.4</span>
+            </label>
+            <input id="activeReleaseDateInput" type="date" onchange="updateActiveReleaseDate(this.value)" aria-label="Tanggal release untuk versi aktif" title="Set tanggal rilis versi aktif (otomatis rollover ke next release jika sudah lewat)" class="px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-400 cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed" />
+            <span id="activeReleaseCountdownBadge" class="inline-flex items-center px-2.5 py-1.5 rounded-full text-xs font-bold bg-white/15 text-white whitespace-nowrap">Tanggal belum diset</span>
             <button id="manageReleaseVersionsBtn" type="button" onclick="openReleaseVersionModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-axis-800 hover:bg-slate-100 shadow-sm cursor-pointer transition">
               <i data-lucide="tags" class="w-3.5 h-3.5" aria-hidden="true"></i>
               <span>Atur Release Version</span>
@@ -992,7 +997,8 @@
               <kbd class="hidden sm:inline-flex items-center px-1.5 py-0.5 text-xs font-bold font-mono text-slate-500 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">/</kbd>
             </div>
             <select id="releaseVersionFilter" aria-label="Filter versi release" onchange="renderReleaseItemsView()" class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-600">
-              <option value="ALL">All Release Versions</option>
+              <option value="__ACTIVE__" selected>Next Release Aktif</option>
+              <option value="ALL">Semua Release Versions</option>
             </select>
             <select id="releasePlatformFilter" aria-label="Filter platform frontend" onchange="renderReleaseItemsView()" class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-600">
               <option value="ALL">All FE Platforms</option>
@@ -1619,8 +1625,8 @@
             <i data-lucide="tags" class="w-4 h-4" aria-hidden="true"></i>
           </span>
           <div>
-            <h3 id="releaseVersionModalTitle" class="text-base font-bold text-slate-900 dark:text-white">Kelola Release Version &amp; Target Bulan</h3>
-            <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Tambahkan versi release baru &amp; atur Next Release default</p>
+            <h3 id="releaseVersionModalTitle" class="text-base font-bold text-slate-900 dark:text-white">Kelola Release Version &amp; Tanggal Rilis</h3>
+            <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Tambahkan versi baru, set tanggal release (auto-rollover saat lewat), &amp; atur Next Release</p>
           </div>
         </div>
         <button type="button" onclick="closeReleaseVersionModal()" aria-label="Tutup modal kelola release version" class="p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer">
@@ -1631,15 +1637,19 @@
         <div class="pb-5 border-b border-slate-200 dark:border-slate-800">
           <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-3">Tambah Release Version Baru</h4>
           <form onsubmit="handleAddReleaseVersion(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-            <div class="sm:col-span-4">
+            <div class="sm:col-span-3">
               <label for="newRelVersion" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Version *</label>
               <input id="newRelVersion" required type="text" placeholder="e.g., v.11.5" class="w-full px-3 py-2 rounded-lg text-xs font-mono bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-600" />
             </div>
-            <div class="sm:col-span-5">
-              <label for="newRelTarget" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Target Bulan / Jadwal</label>
-              <input id="newRelTarget" type="text" placeholder="e.g., February 2027" class="w-full px-3 py-2 rounded-lg text-xs bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-600" />
+            <div class="sm:col-span-4">
+              <label for="newRelDate" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Tanggal Release</label>
+              <input id="newRelDate" type="date" class="w-full px-3 py-2 rounded-lg text-xs font-mono bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-600" />
             </div>
             <div class="sm:col-span-3">
+              <label for="newRelTarget" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Target Bulan</label>
+              <input id="newRelTarget" type="text" placeholder="e.g., February 2027" class="w-full px-3 py-2 rounded-lg text-xs bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-600" />
+            </div>
+            <div class="sm:col-span-2">
               <button type="submit" class="w-full py-2 px-3 rounded-lg text-xs font-bold bg-axis-600 hover:bg-axis-700 text-white cursor-pointer">
                 + Tambah
               </button>

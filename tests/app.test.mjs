@@ -1135,3 +1135,147 @@ test('20. Browser tab title shows pending count only for Admin and resets on zer
   await t.handleLogout();
   assert.equal(document.title, t.BASE_DOCUMENT_TITLE);
 });
+
+test('21. Release Date schedule auto-rolls over expired Next Release and switches displayed release items', async () => {
+  await seedAuthenticatedAdmin();
+  try {
+    t.resetReleaseRolloverGuard();
+    t.setCurrentUserProfile({ email: 'ao@axisnet.test', role: 'ao', status: 'approved', displayName: 'AO Tester' });
+    t.updateHeaderForUser();
+
+    // 1) Pure WIB date & version increment helpers
+    assert.equal(t.getTodayWibIsoDate(new Date(Date.UTC(2026, 11, 20, 18, 0, 0))), '2026-12-21');
+    assert.equal(t.getTodayWibIsoDate(new Date(Date.UTC(2026, 11, 20, 16, 59, 0))), '2026-12-20');
+    assert.equal(t.diffDaysIso('2026-12-20', '2026-12-25'), 5);
+    assert.equal(t.diffDaysIso('2026-12-25', '2026-12-20'), -5);
+    assert.equal(t.diffDaysIso('2026-12-20', '2026-12-20'), 0);
+    assert.equal(t.incrementReleaseVersion('v.11.4'), 'v.11.5');
+    const monthLabel = t.formatMonthYearFromIso('2027-01-25');
+    assert.equal(monthLabel, 'January 2027');
+
+    const sanitizedRv = t.sanitizeReleaseVersionDoc({
+      id: 'rel_11_4',
+      version: 'v.11.4',
+      targetMonth: 'Desember 2026',
+      releaseDate: '2026-12-20',
+      isNextRelease: true
+    });
+    assert.equal(sanitizedRv.releaseDate, '2026-12-20');
+    assert.equal(t.sanitizeReleaseVersionDoc({ id: 'rel_bad', version: 'v.11.4', releaseDate: 'invalid' }).releaseDate, '');
+
+    // Pure resolveActiveReleaseSchedule across before, Hari-H, after (existing v.11.5), and after (auto-create)
+    const versionsOnly114 = [
+      { id: 'rel_11_4', version: 'v.11.4', targetMonth: 'Desember 2026', releaseDate: '2026-12-20', isNextRelease: true },
+      { id: 'rel_11_3', version: 'v.11.3', targetMonth: 'November 2026', releaseDate: '2026-11-20', isNextRelease: false }
+    ];
+    const beforeSched = t.resolveActiveReleaseSchedule(versionsOnly114, '2026-12-19');
+    assert.equal(beforeSched.activeRelease?.version, 'v.11.4');
+    assert.equal(beforeSched.rolledOver, false);
+
+    const hariHSched = t.resolveActiveReleaseSchedule(versionsOnly114, '2026-12-20');
+    assert.equal(hariHSched.activeRelease?.version, 'v.11.4');
+    assert.equal(hariHSched.rolledOver, false);
+
+    const afterAutoCreate = t.resolveActiveReleaseSchedule(versionsOnly114, '2026-12-21');
+    assert.equal(afterAutoCreate.rolledOver, true);
+    assert.equal(afterAutoCreate.activeRelease?.version, 'v.11.5');
+    assert.equal(Boolean(afterAutoCreate.autoCreatedRelease), true);
+
+    const versionsWith115 = [
+      { id: 'rel_11_5', version: 'v.11.5', targetMonth: 'January 2027', releaseDate: '2027-01-25', isNextRelease: false },
+      ...versionsOnly114
+    ];
+    const afterExisting = t.resolveActiveReleaseSchedule(versionsWith115, '2026-12-21');
+    assert.equal(afterExisting.rolledOver, true);
+    assert.equal(afterExisting.activeRelease?.version, 'v.11.5');
+    assert.equal(afterExisting.autoCreatedRelease, null);
+
+    // 2) Live state & DOM filtering: __ACTIVE__ shows v.11.4 before expiry
+    t.setFilters('ALL');
+    const todayWib = t.getTodayWibIsoDate();
+    const tomorrowWib = t.getTodayWibIsoDate(new Date(Date.now() + 86400000));
+    const yesterdayWib = t.getTodayWibIsoDate(new Date(Date.now() - 86400000));
+    const oldWib = t.getTodayWibIsoDate(new Date(Date.now() - 30 * 86400000));
+    const futureNextWib = t.getTodayWibIsoDate(new Date(Date.now() + 30 * 86400000));
+
+    t.setReleaseVersions([
+      { id: 'rel_11_5', version: 'v.11.5', targetMonth: 'Berikutnya', releaseDate: futureNextWib, isNextRelease: false },
+      { id: 'rel_11_4', version: 'v.11.4', targetMonth: 'Aktif', releaseDate: tomorrowWib, isNextRelease: true },
+      { id: 'rel_11_3', version: 'v.11.3', targetMonth: 'Selesai', releaseDate: oldWib, isNextRelease: false }
+    ]);
+    t.setReleaseItems([
+      { id: 'ri_11_5', name: 'Next Release Feature v11.5', sprint: 'Sprint 2', jiraKey: 'NSA-205', category: 'Payment', fePlatforms: ['Android'], feDevs: ['Ilham'], releaseVersion: 'v.11.5' },
+      { id: 'ri_11_4', name: 'Current Active Feature v11.4', sprint: 'Sprint 1', jiraKey: 'NSA-204', category: 'Core', fePlatforms: ['iOS'], feDevs: ['Riyad'], releaseVersion: 'v.11.4' },
+      { id: 'ri_11_3', name: 'Past Release Feature v11.3', sprint: 'Sprint 0', jiraKey: 'NSA-203', category: 'Legacy', fePlatforms: ['Android'], feDevs: ['Hari'], releaseVersion: 'v.11.3' }
+    ]);
+
+    document.getElementById('releaseVersionFilter').value = '__ACTIVE__';
+    t.renderReleaseItemsView();
+
+    const beforeHtml = document.getElementById('releaseItemsTableBody').innerHTML;
+    assert.ok(beforeHtml.includes('Current Active Feature v11.4'));
+    assert.ok(!beforeHtml.includes('Past Release Feature v11.3'));
+    assert.ok(!beforeHtml.includes('Next Release Feature v11.5'));
+    assert.ok(document.getElementById('nextReleaseBadge').textContent.includes('Next Release: v.11.4'));
+    assert.ok(document.getElementById('activeReleaseCountdownBadge').textContent.includes('H-1'));
+    assert.equal(document.getElementById('activeReleaseDateVersionLabel').textContent, 'v.11.4');
+    assert.equal(document.getElementById('activeReleaseDateInput').value, tomorrowWib);
+    assert.equal(document.getElementById('activeReleaseDateInput').disabled, false);
+
+    // Hari-H remains active without rolling over
+    mockListeners.batches.length = 0;
+    await t.updateActiveReleaseDate(todayWib);
+    assert.equal(t.getDefaultNextReleaseVersion(), 'v.11.4');
+    assert.ok(document.getElementById('activeReleaseCountdownBadge').textContent.includes('Hari Ini Release!'));
+    assert.ok(document.getElementById('releaseItemsTableBody').innerHTML.includes('Current Active Feature v11.4'));
+
+    // 3) Passing the release date triggers auto-rollover to v.11.5 & switches items
+    mockListeners.batches.length = 0;
+    mockListeners.writes.length = 0;
+    t.resetReleaseRolloverGuard();
+    await t.updateActiveReleaseDate(yesterdayWib);
+
+    assert.equal(t.getDefaultNextReleaseVersion(), 'v.11.5');
+    assert.ok(document.getElementById('nextReleaseBadge').textContent.includes('Next Release: v.11.5'));
+    assert.equal(document.getElementById('activeReleaseDateVersionLabel').textContent, 'v.11.5');
+
+    const batchOps = mockListeners.batches.flat();
+    const rolledTo115 = batchOps.find((op) => op.path?.endsWith('/release_versions/rel_11_5') && op.data?.isNextRelease === true);
+    assert.ok(rolledTo115);
+
+    const afterHtml = document.getElementById('releaseItemsTableBody').innerHTML;
+    assert.ok(afterHtml.includes('Next Release Feature v11.5'));
+    assert.ok(!afterHtml.includes('Current Active Feature v11.4'));
+
+    // showAllReleaseVersions lets user inspect all historical & upcoming items
+    t.showAllReleaseVersions();
+    const allHtml = document.getElementById('releaseItemsTableBody').innerHTML;
+    assert.ok(allHtml.includes('Next Release Feature v11.5'));
+    assert.ok(allHtml.includes('Current Active Feature v11.4'));
+    assert.ok(allHtml.includes('Past Release Feature v11.3'));
+
+    // 4) Dev role RBAC: date input disabled, update writes 0 Firestore docs, but still views rolled-over version
+    document.getElementById('releaseVersionFilter').value = '__ACTIVE__';
+    t.resetReleaseRolloverGuard();
+    t.setReleaseVersions([
+      { id: 'rel_11_4', version: 'v.11.4', targetMonth: 'Expired', releaseDate: yesterdayWib, isNextRelease: true },
+      { id: 'rel_11_5', version: 'v.11.5', targetMonth: 'Active Next', releaseDate: futureNextWib, isNextRelease: false }
+    ]);
+    t.setCurrentUserProfile({ email: 'dev@axisnet.test', role: 'dev', status: 'approved', displayName: 'Dev Tester' });
+    t.updateHeaderForUser();
+    mockListeners.batches.length = 0;
+    mockListeners.writes.length = 0;
+
+    await t.syncReleaseRolloverIfNeeded();
+    t.renderReleaseItemsView();
+    assert.equal(document.getElementById('activeReleaseDateInput').disabled, true);
+    assert.ok(document.getElementById('releaseItemsTableBody').innerHTML.includes('Next Release Feature v11.5'));
+
+    await t.updateActiveReleaseDate(tomorrowWib);
+    assert.equal(mockListeners.batches.length, 0);
+    assert.equal(mockListeners.writes.length, 0);
+  } finally {
+    document.getElementById('releaseVersionFilter').value = '__ACTIVE__';
+    await t.handleLogout();
+  }
+});

@@ -94,6 +94,7 @@ rules_version = '2';
 //      - id: string (required, immutable, matches doc ID, 1..120 chars)
 //      - version: string (required, 1..60 chars)
 //      - targetMonth: string (optional, 0..80 chars)
+//      - releaseDate: string (optional, '' or YYYY-MM-DD, <= 20 chars)
 //      - isNextRelease: bool (optional)
 //
 // 7. Collection: sprints
@@ -508,12 +509,13 @@ service cloud.firestore {
     }
 
     function isValidReleaseVersion(data, docId) {
-      return hasOnlyAllowedFields(data, ['id', 'version', 'targetMonth', 'isNextRelease'])
+      return hasOnlyAllowedFields(data, ['id', 'version', 'targetMonth', 'releaseDate', 'isNextRelease'])
         && hasRequiredFields(data, ['id', 'version'])
         && isValidString(data.id, 1, 120)
         && data.id == docId
         && isValidString(data.version, 1, 60)
         && isValidOptionalString(data, 'targetMonth', 0, 80)
+        && isValidOptionalDate(data, 'releaseDate')
         && (!('isNextRelease' in data) || data.isNextRelease is bool);
     }
 

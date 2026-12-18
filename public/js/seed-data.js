@@ -21,10 +21,10 @@ export const INITIAL_SPRINTS = [
 ];
 
 export const INITIAL_RELEASE_VERSIONS = [
-  { id: 'v.11.4', version: 'v.11.4', targetMonth: 'January 2027', isNextRelease: true },
-  { id: 'v.11.3', version: 'v.11.3', targetMonth: 'December 2026', isNextRelease: false },
-  { id: 'v.11.2', version: 'v.11.2', targetMonth: 'November 2026', isNextRelease: false },
-  { id: 'v.11.1', version: 'v.11.1', targetMonth: 'October 2026', isNextRelease: false }
+  { id: 'v.11.4', version: 'v.11.4', targetMonth: 'January 2027', releaseDate: '2027-01-25', isNextRelease: true },
+  { id: 'v.11.3', version: 'v.11.3', targetMonth: 'December 2026', releaseDate: '2026-12-15', isNextRelease: false },
+  { id: 'v.11.2', version: 'v.11.2', targetMonth: 'November 2026', releaseDate: '2026-11-20', isNextRelease: false },
+  { id: 'v.11.1', version: 'v.11.1', targetMonth: 'October 2026', releaseDate: '2026-10-20', isNextRelease: false }
 ];
 
 export const INITIAL_BACKLOG = [

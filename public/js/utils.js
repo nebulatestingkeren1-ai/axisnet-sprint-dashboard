@@ -159,6 +159,158 @@ export function formatDsDateStamp(date = new Date()) {
   return `${day} ${DS_MONTH_SHORT[monthIdx]}`;
 }
 
+const MONTH_NAME_EN = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+
+export function getTodayWibIsoDate(date = new Date()) {
+  const safe = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(safe);
+    const map = {};
+    for (const p of parts) {
+      if (p.type !== 'literal') map[p.type] = p.value;
+    }
+    if (map.year && map.month && map.day) {
+      return `${map.year}-${map.month}-${map.day}`;
+    }
+  } catch (e) {}
+  const wib = new Date(safe.getTime() + 7 * 60 * 60 * 1000);
+  const y = wib.getUTCFullYear();
+  const m = String(wib.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(wib.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function diffDaysIso(fromIso, toIso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fromIso || '')) || !/^\d{4}-\d{2}-\d{2}$/.test(String(toIso || ''))) {
+    return null;
+  }
+  const [y1, m1, d1] = fromIso.split('-').map(Number);
+  const [y2, m2, d2] = toIso.split('-').map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+}
+
+export function isReleaseDatePassed(rv, todayIso = getTodayWibIsoDate()) {
+  const relDate = String(rv?.releaseDate || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(relDate)) return false;
+  return todayIso > relDate;
+}
+
+export function formatMonthYearFromIso(dateStr) {
+  const s = String(dateStr || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '';
+  const [y, m] = s.split('-').map(Number);
+  if (m < 1 || m > 12) return '';
+  return `${MONTH_NAME_EN[m - 1]} ${y}`;
+}
+
+export function formatNextMonthFromIso(dateStr) {
+  const s = String(dateStr || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '';
+  const [y, m] = s.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m, 1));
+  return `${MONTH_NAME_EN[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+export function incrementReleaseVersion(versionStr) {
+  const str = String(versionStr || '').trim() || 'v.11.4';
+  if (/(\d+)$/.test(str)) {
+    return str.replace(/(\d+)$/, (_, n) => String(Number(n) + 1));
+  }
+  return `${str} (Next)`;
+}
+
+export function resolveActiveReleaseSchedule(releaseVersions, todayIso = getTodayWibIsoDate()) {
+  const list = Array.isArray(releaseVersions) ? releaseVersions.filter(Boolean) : [];
+  if (list.length === 0) {
+    return {
+      activeRelease: null,
+      previousRelease: null,
+      rolledOver: false,
+      autoCreatedRelease: null,
+      todayIso
+    };
+  }
+
+  const storedNext = list.find(r => r.isNextRelease) || list[0];
+  if (!storedNext || !isReleaseDatePassed(storedNext, todayIso)) {
+    return {
+      activeRelease: storedNext,
+      previousRelease: null,
+      rolledOver: false,
+      autoCreatedRelease: null,
+      todayIso
+    };
+  }
+
+  const hasIsoDate = (r) => Boolean(r?.releaseDate && /^\d{4}-\d{2}-\d{2}$/.test(r.releaseDate));
+  const upcoming = list.filter(r => r.id !== storedNext.id && !isReleaseDatePassed(r, todayIso));
+  const sortUpcomingAsc = (a, b) => {
+    const da = hasIsoDate(a) ? a.releaseDate : '';
+    const db = hasIsoDate(b) ? b.releaseDate : '';
+    if (da && db && da !== db) return da.localeCompare(db);
+    return compareNaturalDesc(b.version, a.version);
+  };
+
+  const newerUpcoming = upcoming.filter(r =>
+    (hasIsoDate(r) && r.releaseDate > storedNext.releaseDate) ||
+    compareNaturalDesc(r.version, storedNext.version) < 0
+  );
+
+  if (newerUpcoming.length > 0) {
+    const nextRel = [...newerUpcoming].sort(sortUpcomingAsc)[0];
+    return {
+      activeRelease: nextRel,
+      previousRelease: storedNext,
+      rolledOver: true,
+      autoCreatedRelease: null,
+      todayIso
+    };
+  }
+
+  const datedUpcoming = upcoming.filter(hasIsoDate);
+  if (datedUpcoming.length > 0) {
+    const nextRel = [...datedUpcoming].sort(sortUpcomingAsc)[0];
+    return {
+      activeRelease: nextRel,
+      previousRelease: storedNext,
+      rolledOver: true,
+      autoCreatedRelease: null,
+      todayIso
+    };
+  }
+
+  const highestVer = [...list].sort((a, b) => compareNaturalDesc(a.version, b.version))[0]?.version || storedNext.version;
+  let candidateVer = incrementReleaseVersion(highestVer);
+  const existingIds = new Set(list.map(r => r.id));
+  const existingVers = new Set(list.map(r => String(r.version || '').toLowerCase()));
+  while (existingVers.has(candidateVer.toLowerCase()) || existingIds.has(sanitizeDocId(candidateVer))) {
+    candidateVer = incrementReleaseVersion(candidateVer);
+  }
+  const autoCreatedRelease = {
+    id: sanitizeDocId(candidateVer),
+    version: candidateVer,
+    targetMonth: formatNextMonthFromIso(storedNext.releaseDate),
+    releaseDate: '',
+    isNextRelease: true
+  };
+
+  return {
+    activeRelease: autoCreatedRelease,
+    previousRelease: storedNext,
+    rolledOver: true,
+    autoCreatedRelease,
+    todayIso
+  };
+}
+
 export function normalizeRole(role) {
   const r = String(role || 'dev').toLowerCase().trim();
   if (r === 'admin' || r === 'ao' || r === 'dev') return r;
@@ -537,6 +689,7 @@ export function sanitizeReleaseVersionDoc(raw, fallbackId = '') {
     id,
     version,
     targetMonth: String(src.targetMonth || '').trim().slice(0, 80),
+    releaseDate: mapImportedDate(src.releaseDate),
     isNextRelease: Boolean(src.isNextRelease)
   };
 }

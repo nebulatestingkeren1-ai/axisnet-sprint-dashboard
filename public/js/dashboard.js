@@ -4,7 +4,8 @@ import {
   escapeAttr,
   isBlockerItem,
   getInitials,
-  formatDateShort
+  formatDateShort,
+  formatSprintDateIndo
 } from './utils.js';
 import { DEV_OPTIONS } from './roster.js';
 
@@ -79,11 +80,14 @@ export function renderRecentActivity(ctx) {
 
 export function renderReleaseReadiness(items, ctx) {
   const versionsList = ctx.releaseVersions.length > 0 ? ctx.releaseVersions : INITIAL_RELEASE_VERSIONS;
-  const versionStages = versionsList.map(rv => ({
-    label: `Release ${rv.version}${rv.targetMonth ? ` (${rv.targetMonth})` : ''}`,
-    filter: i => i.release === rv.version,
-    queuedFeCount: ctx.releaseItems.filter(r => r.releaseVersion === rv.version).length
-  }));
+  const versionStages = versionsList.map(rv => {
+    const dateOrMonth = rv.releaseDate ? formatSprintDateIndo(rv.releaseDate) : rv.targetMonth;
+    return {
+      label: `Release ${rv.version}${dateOrMonth ? ` (${dateOrMonth})` : ''}`,
+      filter: i => i.release === rv.version,
+      queuedFeCount: ctx.releaseItems.filter(r => r.releaseVersion === rv.version).length
+    };
+  });
 
   const workflowStages = [
     { label: 'Waiting Deployment', filter: i => i.deploymentStatus === 'Waiting' },
