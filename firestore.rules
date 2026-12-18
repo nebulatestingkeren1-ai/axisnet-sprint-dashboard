@@ -40,7 +40,7 @@ rules_version = '2';
 //      - figma: bool (required)
 //      - figmaUrl: string (optional, empty or http(s) URL, <= 1000 chars)
 //      - category: string (required, enum: ['Uncategorized', 'New Feature', 'Improvement', 'Tech Debt', 'Bugfix'])
-//      - androPts, iosPts, bePts, qaPts: number (required, 0..100)
+//      - androPts, iosPts, bePts, qaPts: number (optional legacy, 0..100)
 //      - androDev, iosDev, beDev, qaDev: list<string> (required, <= 8 items, joined length <= 500 chars)
 //      - androStatus, iosStatus, beStatus, qaStatus: string (required, enum: ['N/A', 'To Do', 'In Progress', 'Selftest', 'Waiting', 'Done'])
 //      - overallStatus: string (required, enum: ['To Do', 'In Progress', 'Done', 'Hold'])
@@ -377,10 +377,10 @@ service cloud.firestore {
         && data.figma is bool
         && (!('figmaUrl' in data) || (data.figmaUrl is string && data.figmaUrl.size() <= 1000 && (data.figmaUrl == '' || data.figmaUrl.matches("^https?://.+"))))
         && data.category in ['Uncategorized', 'New Feature', 'Improvement', 'Tech Debt', 'Bugfix']
-        && data.androPts is number && data.androPts >= 0 && data.androPts <= 100
-        && data.iosPts is number && data.iosPts >= 0 && data.iosPts <= 100
-        && data.bePts is number && data.bePts >= 0 && data.bePts <= 100
-        && data.qaPts is number && data.qaPts >= 0 && data.qaPts <= 100
+        && (!('androPts' in data) || (data.androPts is number && data.androPts >= 0 && data.androPts <= 100))
+        && (!('iosPts' in data) || (data.iosPts is number && data.iosPts >= 0 && data.iosPts <= 100))
+        && (!('bePts' in data) || (data.bePts is number && data.bePts >= 0 && data.bePts <= 100))
+        && (!('qaPts' in data) || (data.qaPts is number && data.qaPts >= 0 && data.qaPts <= 100))
         && isValidStringList(data.androDev)
         && isValidStringList(data.iosDev)
         && isValidStringList(data.beDev)
@@ -716,10 +716,7 @@ service cloud.firestore {
               || (
                 userData.role == 'dev'
                 && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                  'category',
-                  'androDev', 'iosDev', 'beDev', 'qaDev',
-                  'androPts', 'iosPts', 'bePts', 'qaPts',
-                  'notes', 'updatedAt'
+                  'category', 'androDev', 'iosDev', 'beDev', 'qaDev', 'notes', 'updatedAt'
                 ])
               )
             );

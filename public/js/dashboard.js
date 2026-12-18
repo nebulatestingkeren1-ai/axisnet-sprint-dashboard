@@ -25,17 +25,6 @@ export function destroyDashboardCharts() {
   }
 }
 
-export function getItemTotalPts(item) {
-  return (Number(item.androPts) || 0) + (Number(item.iosPts) || 0) + (Number(item.bePts) || 0) + (Number(item.qaPts) || 0);
-}
-
-export function hasAssignedDevelopers(item) {
-  return (Array.isArray(item.androDev) && item.androDev.length > 0) ||
-    (Array.isArray(item.iosDev) && item.iosDev.length > 0) ||
-    (Array.isArray(item.beDev) && item.beDev.length > 0) ||
-    (Array.isArray(item.qaDev) && item.qaDev.length > 0);
-}
-
 export function renderRecentActivity(ctx) {
   const list = document.getElementById('recentActivityList');
   const badge = document.getElementById('activityCountBadge');
@@ -43,7 +32,7 @@ export function renderRecentActivity(ctx) {
   if (!list) return;
 
   if (ctx.activityLogs.length === 0) {
-    list.innerHTML = `<div class="px-5 py-8 text-center text-xs text-slate-500 dark:text-slate-400">Belum ada aktivitas perubahan tercatat. Setiap edit status, point, PIC, atau notes akan otomatis muncul di sini.</div>`;
+    list.innerHTML = `<div class="px-5 py-8 text-center text-xs text-slate-500 dark:text-slate-400">Belum ada aktivitas perubahan tercatat. Setiap edit status, PIC, atau notes akan otomatis muncul di sini.</div>`;
     return;
   }
 
@@ -144,19 +133,18 @@ function renderIndividualWorkload(items, finishedItems = [], ctx) {
   });
 
   const roster = [
-    ...DEV_OPTIONS.androDev.choices.map(name => ({ name, disc: 'Android', devKey: 'androDev', ptsKey: 'androPts', statusKey: 'androStatus', badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' })),
-    ...DEV_OPTIONS.iosDev.choices.map(name => ({ name, disc: 'iOS', devKey: 'iosDev', ptsKey: 'iosPts', statusKey: 'iosStatus', badge: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300' })),
-    ...DEV_OPTIONS.beDev.choices.map(name => ({ name, disc: 'BE', devKey: 'beDev', ptsKey: 'bePts', statusKey: 'beStatus', badge: 'bg-axis-50 text-axis-700 dark:bg-axis-950/60 dark:text-axis-300' })),
-    ...DEV_OPTIONS.qaDev.choices.map(name => ({ name, disc: 'QA', devKey: 'qaDev', ptsKey: 'qaPts', statusKey: 'qaStatus', badge: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' }))
+    ...DEV_OPTIONS.androDev.choices.map(name => ({ name, disc: 'Android', devKey: 'androDev', statusKey: 'androStatus', badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' })),
+    ...DEV_OPTIONS.iosDev.choices.map(name => ({ name, disc: 'iOS', devKey: 'iosDev', statusKey: 'iosStatus', badge: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300' })),
+    ...DEV_OPTIONS.beDev.choices.map(name => ({ name, disc: 'BE', devKey: 'beDev', statusKey: 'beStatus', badge: 'bg-axis-50 text-axis-700 dark:bg-axis-950/60 dark:text-axis-300' })),
+    ...DEV_OPTIONS.qaDev.choices.map(name => ({ name, disc: 'QA', devKey: 'qaDev', statusKey: 'qaStatus', badge: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' }))
   ].filter(p => ctx.workloadDisciplineFilter === 'ALL' || p.disc === ctx.workloadDisciplineFilter);
 
   const stats = roster.map(person => {
-    let totalTasks = 0, activeTasks = 0, doneTasks = 0, totalPts = 0;
+    let totalTasks = 0, activeTasks = 0, doneTasks = 0;
     items.forEach(item => {
       const assigned = Array.isArray(item[person.devKey]) && item[person.devKey].includes(person.name);
       if (assigned) {
         totalTasks++;
-        totalPts += Number(item[person.ptsKey]) || 0;
         const st = item[person.statusKey] || item.overallStatus;
         if (st === 'Done') doneTasks++;
         else activeTasks++;
@@ -169,11 +157,10 @@ function renderIndividualWorkload(items, finishedItems = [], ctx) {
       if (assigned) {
         totalTasks++;
         doneTasks++;
-        totalPts += Number(src[person.ptsKey]) || 0;
       }
     });
-    return { ...person, totalTasks, activeTasks, doneTasks, totalPts };
-  }).sort((a, b) => (b.activeTasks - a.activeTasks) || (b.totalPts - a.totalPts));
+    return { ...person, totalTasks, activeTasks, doneTasks };
+  }).sort((a, b) => (b.activeTasks - a.activeTasks) || (b.totalTasks - a.totalTasks) || a.name.localeCompare(b.name));
 
   const maxTasks = Math.max(1, ...stats.map(s => s.totalTasks));
 
@@ -194,7 +181,7 @@ function renderIndividualWorkload(items, finishedItems = [], ctx) {
         </div>
         <div class="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300 pt-1">
           <span>Aktif: <strong class="font-mono text-sky-700 dark:text-sky-400">${s.activeTasks}</strong> • Done: <strong class="font-mono text-emerald-700 dark:text-emerald-400">${s.doneTasks}</strong></span>
-          <span class="font-mono font-extrabold text-slate-800 dark:text-slate-100">${s.totalPts} pts</span>
+          <span class="font-mono font-extrabold text-slate-800 dark:text-slate-100">${s.totalTasks} ${s.totalTasks === 1 ? 'task' : 'tasks'}</span>
         </div>
         <div class="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
           <div class="h-full rounded-full ${isHighLoad ? 'bg-amber-600' : 'bg-axis-600'}" style="width: ${pct}%"></div>
@@ -214,9 +201,8 @@ function renderCategoryBreakdown(items) {
   const totalItems = items.length;
   const rows = categories.map(c => {
     const matched = items.filter(i => (i.category || 'Uncategorized') === c.name);
-    const pts = matched.reduce((acc, i) => acc + getItemTotalPts(i), 0);
     const share = totalItems > 0 ? (matched.length / totalItems) * 100 : 0;
-    return { ...c, count: matched.length, pts, share };
+    return { ...c, count: matched.length, share };
   });
 
   const tbody = document.getElementById('categoryTableBody');
@@ -229,7 +215,6 @@ function renderCategoryBreakdown(items) {
         </td>
         <td class="py-2 px-2 text-right font-mono font-bold">${r.count}</td>
         <td class="py-2 px-2 text-right font-mono text-slate-600 dark:text-slate-400">${r.share.toFixed(1)}%</td>
-        <td class="py-2 px-2 text-right font-mono font-semibold">${r.pts}</td>
         <td class="py-2 pl-2 text-slate-600 dark:text-slate-400 truncate max-w-[120px]">${r.focus}</td>
       </tr>`).join('');
   }
@@ -270,13 +255,11 @@ function renderStatusBreakdown(items, finishedItems = []) {
   const rows = statuses.map(s => {
     const matched = items.filter(i => (i.overallStatus || 'To Do') === s.name);
     let count = matched.length;
-    let pts = matched.reduce((acc, i) => acc + getItemTotalPts(i), 0);
     if (s.name === 'Done') {
       count += finishedItems.length;
-      pts += finishedItems.reduce((acc, f) => acc + (f.fromBacklog ? getItemTotalPts(f.fromBacklog) : 0), 0);
     }
     const share = totalItems > 0 ? (count / totalItems) * 100 : 0;
-    return { ...s, count, pts, share };
+    return { ...s, count, share };
   });
 
   const tbody = document.getElementById('statusTableBody');
@@ -289,7 +272,6 @@ function renderStatusBreakdown(items, finishedItems = []) {
         </td>
         <td class="py-2 px-2 text-right font-mono font-bold">${r.count}</td>
         <td class="py-2 px-2 text-right font-mono text-slate-600 dark:text-slate-400">${r.share.toFixed(1)}%</td>
-        <td class="py-2 px-2 text-right font-mono font-semibold">${r.pts}</td>
         <td class="py-2 pl-2 text-slate-600 dark:text-slate-400 whitespace-nowrap">${r.phase}</td>
       </tr>`).join('');
   }
@@ -363,64 +345,64 @@ export function renderDashboard(ctx) {
   }
 
   const disciplines = [
-    { key: 'andro', name: 'Frontend Android', pics: DEV_OPTIONS.androDev.choices.join(', '), ptsKey: 'androPts', devKey: 'androDev', statusKey: 'androStatus', icon: 'smartphone', color: 'text-emerald-600 dark:text-emerald-400' },
-    { key: 'ios', name: 'Frontend iOS', pics: DEV_OPTIONS.iosDev.choices.join(', '), ptsKey: 'iosPts', devKey: 'iosDev', statusKey: 'iosStatus', icon: 'tablet-smartphone', color: 'text-blue-600 dark:text-blue-400' },
-    { key: 'be', name: 'Backend (BE)', pics: DEV_OPTIONS.beDev.choices.join(', '), ptsKey: 'bePts', devKey: 'beDev', statusKey: 'beStatus', icon: 'server', color: 'text-axis-600 dark:text-axis-400' },
-    { key: 'qa', name: 'QA Engineering', pics: DEV_OPTIONS.qaDev.choices.join(', '), ptsKey: 'qaPts', devKey: 'qaDev', statusKey: 'qaStatus', icon: 'shield-check', color: 'text-amber-600 dark:text-amber-400' }
+    { key: 'andro', name: 'Frontend Android', pics: DEV_OPTIONS.androDev.choices.join(', '), devKey: 'androDev', statusKey: 'androStatus', icon: 'smartphone', color: 'text-emerald-600 dark:text-emerald-400' },
+    { key: 'ios', name: 'Frontend iOS', pics: DEV_OPTIONS.iosDev.choices.join(', '), devKey: 'iosDev', statusKey: 'iosStatus', icon: 'tablet-smartphone', color: 'text-blue-600 dark:text-blue-400' },
+    { key: 'be', name: 'Backend (BE)', pics: DEV_OPTIONS.beDev.choices.join(', '), devKey: 'beDev', statusKey: 'beStatus', icon: 'server', color: 'text-axis-600 dark:text-axis-400' },
+    { key: 'qa', name: 'QA Engineering', pics: DEV_OPTIONS.qaDev.choices.join(', '), devKey: 'qaDev', statusKey: 'qaStatus', icon: 'shield-check', color: 'text-amber-600 dark:text-amber-400' }
   ];
 
-  let totalCommitted = 0, totalCompleted = 0, totalInProgress = 0, totalToDo = 0;
+  let sumTotalTasks = 0, sumDone = 0, sumInProgress = 0, sumToDo = 0;
 
   const disciplineStats = disciplines.map(d => {
-    let committed = 0, completed = 0, inProgress = 0, toDo = 0, activeCount = 0;
+    let totalTasks = 0, done = 0, inProgress = 0, toDo = 0;
     filteredBacklog.forEach(item => {
-      const pts = Number(item[d.ptsKey]) || 0;
       const status = item[d.statusKey] || 'N/A';
       const devs = item[d.devKey] || [];
-      if (status !== 'N/A' || devs.length > 0 || pts > 0) activeCount++;
-      committed += pts;
-      if (status === 'Done') completed += pts;
-      else if (status === 'In Progress' || status === 'Selftest') inProgress += pts;
-      else if (status === 'To Do' || status === 'Waiting') toDo += pts;
+      if (status !== 'N/A' || devs.length > 0) {
+        totalTasks++;
+        if (status === 'Done') done++;
+        else if (status === 'In Progress' || status === 'Selftest') inProgress++;
+        else toDo++;
+      }
     });
     filteredFinished.forEach(fin => {
       const src = fin.fromBacklog;
       if (!src) return;
-      const pts = Number(src[d.ptsKey]) || 0;
       const status = src[d.statusKey] || 'N/A';
       const devs = src[d.devKey] || [];
-      if (status !== 'N/A' || devs.length > 0 || pts > 0) activeCount++;
-      committed += pts;
-      completed += pts;
+      if (status !== 'N/A' || devs.length > 0) {
+        totalTasks++;
+        done++;
+      }
     });
 
-    totalCommitted += committed;
-    totalCompleted += completed;
-    totalInProgress += inProgress;
-    totalToDo += toDo;
+    sumTotalTasks += totalTasks;
+    sumDone += done;
+    sumInProgress += inProgress;
+    sumToDo += toDo;
 
-    const rate = committed > 0 ? (completed / committed) * 100 : 0;
-    let health = { label: '⚪ No Pts', cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' };
-    if (committed > 0) {
+    const rate = totalTasks > 0 ? (done / totalTasks) * 100 : 0;
+    let health = { label: '⚪ No Tasks', cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' };
+    if (totalTasks > 0) {
       if (rate >= 75) health = { label: '🟢 On Track', cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' };
       else if (rate >= 40) health = { label: '🟡 In Progress', cls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' };
       else health = { label: '🔴 Attention', cls: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' };
     }
-    return { ...d, committed, completed, inProgress, toDo, rate, health, activeCount };
+    return { ...d, totalTasks, done, inProgress, toDo, rate, health };
   });
 
-  const overallRate = totalCommitted > 0 ? (totalCompleted / totalCommitted) * 100 : 0;
+  const inProgressTasksCount = filteredBacklog.filter(item => item.overallStatus === 'In Progress').length;
   const doneTasksCount = filteredFinished.length;
   const totalScopeTasks = filteredBacklog.length + doneTasksCount;
-  const finishedWithBacklogCount = filteredFinished.filter(f => Boolean(f.fromBacklog)).length;
+  const taskCompletionRate = totalScopeTasks > 0 ? (doneTasksCount / totalScopeTasks) * 100 : 0;
   const blockers = filteredBacklog.filter(isBlockerItem);
   const pendingDeploy = filteredFinished.filter(item => item.deploymentStatus !== 'Done').length;
 
   const kpis = [
     { drill: 'backlog', title: 'TOTAL BACKLOG ITEMS', value: filteredBacklog.length, rawNum: filteredBacklog.length, suffix: '', decimals: 0, sub: 'Klik untuk buka Sprint Backlog ↗', icon: 'layers', accent: 'text-axis-700 dark:text-axis-300', bg: 'bg-axis-50 dark:bg-axis-950/50' },
-    { drill: 'points', title: 'TOTAL STORY POINTS', value: totalCommitted, rawNum: totalCommitted, suffix: '', decimals: 0, sub: 'FE, BE & QA Capacity', icon: 'zap', accent: 'text-sky-700 dark:text-sky-400', bg: 'bg-sky-50 dark:bg-sky-950/50' },
-    { drill: 'completed', title: 'COMPLETED POINTS', value: totalCompleted, rawNum: totalCompleted, suffix: '', decimals: 0, sub: `${doneTasksCount} tasks selesai di Deploy`, icon: 'circle-check', accent: 'text-emerald-700 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/50' },
-    { drill: 'rate', title: 'COMPLETION RATE', value: `${overallRate.toFixed(1)}%`, rawNum: Number(overallRate.toFixed(1)), suffix: '%', decimals: 1, sub: `${doneTasksCount} dari ${totalScopeTasks} total tasks selesai`, icon: 'trending-up', accent: 'text-indigo-700 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-950/50' },
+    { drill: 'inProgress', title: 'IN PROGRESS', value: inProgressTasksCount, rawNum: inProgressTasksCount, suffix: '', decimals: 0, sub: 'Klik untuk filter In Progress ↗', icon: 'zap', accent: 'text-sky-700 dark:text-sky-400', bg: 'bg-sky-50 dark:bg-sky-950/50' },
+    { drill: 'completed', title: 'COMPLETED TASKS', value: doneTasksCount, rawNum: doneTasksCount, suffix: '', decimals: 0, sub: 'Selesai & masuk Deploy Items ↗', icon: 'circle-check', accent: 'text-emerald-700 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/50' },
+    { drill: 'rate', title: 'COMPLETION RATE', value: `${taskCompletionRate.toFixed(1)}%`, rawNum: Number(taskCompletionRate.toFixed(1)), suffix: '%', decimals: 1, sub: `${doneTasksCount} dari ${totalScopeTasks} total tasks selesai`, icon: 'trending-up', accent: 'text-indigo-700 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-950/50' },
     { drill: 'blockers', title: 'CRITICAL BLOCKERS', value: blockers.length, rawNum: blockers.length, suffix: '', decimals: 0, sub: 'Klik untuk filter Hold/Blocker ↗', icon: 'octagon-alert', accent: blockers.length > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300', bg: blockers.length > 0 ? 'bg-rose-50 dark:bg-rose-950/50' : 'bg-slate-100 dark:bg-slate-800' },
     { drill: 'pendingDeploy', title: 'PENDING DEPLOYMENT', value: pendingDeploy, rawNum: pendingDeploy, suffix: '', decimals: 0, sub: 'Klik untuk cek Deploy Items ↗', icon: 'rocket', accent: 'text-amber-700 dark:text-amber-400', bg: 'bg-amber-50 dark:bg-amber-950/50' }
   ];
@@ -443,10 +425,11 @@ export function renderDashboard(ctx) {
 
   const discBody = document.getElementById('disciplineTableBody');
   if (discBody) {
-    let totalHealth = { label: '⚪ No Pts', cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' };
-    if (totalCommitted > 0) {
-      if (overallRate >= 75) totalHealth = { label: '🟢 Healthy', cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' };
-      else if (overallRate >= 40) totalHealth = { label: '🟡 In Progress', cls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' };
+    const sumRate = sumTotalTasks > 0 ? (sumDone / sumTotalTasks) * 100 : 0;
+    let totalHealth = { label: '⚪ No Tasks', cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' };
+    if (sumTotalTasks > 0) {
+      if (sumRate >= 75) totalHealth = { label: '🟢 Healthy', cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' };
+      else if (sumRate >= 40) totalHealth = { label: '🟡 In Progress', cls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' };
       else totalHealth = { label: '🔴 Attention', cls: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' };
     }
 
@@ -459,9 +442,8 @@ export function renderDashboard(ctx) {
           </div>
         </td>
         <td class="px-4 py-3.5 text-xs text-slate-600 dark:text-slate-300">${escapeHtml(d.pics)}</td>
-        <td class="px-4 py-3.5 text-center font-semibold text-slate-700 dark:text-slate-200">${d.activeCount}</td>
-        <td class="px-4 py-3.5 text-right font-bold text-slate-900 dark:text-white">${d.committed}</td>
-        <td class="px-4 py-3.5 text-right font-semibold text-emerald-600 dark:text-emerald-400">${d.completed}</td>
+        <td class="px-4 py-3.5 text-center font-bold text-slate-900 dark:text-white">${d.totalTasks}</td>
+        <td class="px-4 py-3.5 text-right font-semibold text-emerald-600 dark:text-emerald-400">${d.done}</td>
         <td class="px-4 py-3.5">
           <div class="flex items-center gap-2.5">
             <div class="flex-1 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
@@ -479,19 +461,18 @@ export function renderDashboard(ctx) {
       <tr class="bg-slate-50/90 dark:bg-slate-800/80 font-bold border-t-2 border-slate-200 dark:border-slate-700">
         <td class="px-5 py-3.5 text-slate-900 dark:text-white">TOTAL SPRINT SUMMARY</td>
         <td class="px-4 py-3.5 text-xs text-slate-500 dark:text-slate-400">All Disciplines</td>
-        <td class="px-4 py-3.5 text-center">${filteredBacklog.length + finishedWithBacklogCount}</td>
-        <td class="px-4 py-3.5 text-right text-slate-900 dark:text-white">${totalCommitted}</td>
-        <td class="px-4 py-3.5 text-right text-emerald-600 dark:text-emerald-400">${totalCompleted}</td>
+        <td class="px-4 py-3.5 text-center text-slate-900 dark:text-white">${sumTotalTasks}</td>
+        <td class="px-4 py-3.5 text-right text-emerald-600 dark:text-emerald-400">${sumDone}</td>
         <td class="px-4 py-3.5">
           <div class="flex items-center gap-2.5">
             <div class="flex-1 h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-              <div class="h-full rounded-full bg-emerald-500 transition-all duration-300" style="width: ${Math.min(100, overallRate)}%"></div>
+              <div class="h-full rounded-full bg-emerald-500 transition-all duration-300" style="width: ${Math.min(100, sumRate)}%"></div>
             </div>
-            <span class="text-xs font-extrabold w-11 text-right">${overallRate.toFixed(1)}%</span>
+            <span class="text-xs font-extrabold w-11 text-right">${sumRate.toFixed(1)}%</span>
           </div>
         </td>
-        <td class="px-4 py-3.5 text-right text-blue-600 dark:text-blue-400">${totalInProgress}</td>
-        <td class="px-4 py-3.5 text-right text-slate-600 dark:text-slate-300">${totalToDo}</td>
+        <td class="px-4 py-3.5 text-right text-blue-600 dark:text-blue-400">${sumInProgress}</td>
+        <td class="px-4 py-3.5 text-right text-slate-600 dark:text-slate-300">${sumToDo}</td>
         <td class="px-5 py-3.5 text-center whitespace-nowrap">
           <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${totalHealth.cls}">${totalHealth.label}</span>
         </td>
@@ -515,6 +496,14 @@ export function initDashboardModule(ctx) {
       const st = document.getElementById('backlogStatusFilter');
       if (st) st.value = 'Blockers';
       window.renderBacklogTable();
+    } else if (type === 'inProgress') {
+      ctx.resetLocalBacklogFilters();
+      window.switchTab('backlog');
+      const st = document.getElementById('backlogStatusFilter');
+      if (st) st.value = 'In Progress';
+      window.renderBacklogTable();
+    } else if (type === 'completed') {
+      window.switchTab('finished');
     } else if (type === 'pendingDeploy') {
       window.switchTab('finished');
       const dp = document.getElementById('finishedDeployFilter');
@@ -523,7 +512,7 @@ export function initDashboardModule(ctx) {
     } else if (type === 'backlog') {
       ctx.resetLocalBacklogFilters();
       window.switchTab('backlog');
-    } else if (type === 'points' || type === 'completed' || type === 'rate') {
+    } else if (type === 'rate') {
       const el = document.getElementById('disciplineVelocityCard');
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }

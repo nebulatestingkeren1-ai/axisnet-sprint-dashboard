@@ -466,12 +466,6 @@ export function parseCsvText(rawText) {
   return rows.filter(r => r.some(cell => String(cell ?? '').trim() !== ''));
 }
 
-function clampPts(val) {
-  const n = Number(val);
-  if (!Number.isFinite(n) || n < 0) return 0;
-  return Math.min(100, Math.round(n * 100) / 100);
-}
-
 function sanitizeDevList(val) {
   const rawArr = Array.isArray(val)
     ? val
@@ -559,21 +553,16 @@ export function mapCsvRowsToBacklogItems(rows, options = {}) {
     figmaStatus: findColIdx(['figma status', 'figma']),
     figmaUrl: findColIdx(['figma url', 'figma link']),
     category: findColIdx(['category', 'issue type', 'type']),
-    androPts: findColIdx(['andro pts', 'android pts']),
     androDev: findColIdx(['andro dev', 'android dev']),
     androStatus: findColIdx(['andro status', 'android status']),
-    iosPts: findColIdx(['ios pts']),
     iosDev: findColIdx(['ios dev']),
     iosStatus: findColIdx(['ios status']),
-    bePts: findColIdx(['be pts', 'backend pts']),
     beDev: findColIdx(['be dev', 'backend dev']),
     beStatus: findColIdx(['be status', 'backend status']),
-    qaPts: findColIdx(['qa pts']),
     qaDev: findColIdx(['qa dev']),
     qaStatus: findColIdx(['qa status']),
     overallStatus: findColIdx(['overall status', 'status']),
-    notes: findColIdx(['notes', 'standup notes', 'description']),
-    storyPoints: findColIdx(['custom field (story points)', 'story points', 'points'])
+    notes: findColIdx(['notes', 'standup notes', 'description'])
   };
 
   const normalizeJiraDedupeKey = (raw) => {
@@ -617,18 +606,6 @@ export function mapCsvRowsToBacklogItems(rows, options = {}) {
     const rawFigmaUrl = cell(col.figmaUrl);
     const cleanFigmaUrl = normalizeFigmaUrlInput(rawFigmaUrl);
     const needFigma = mapImportedFigmaBool(cell(col.figmaStatus), cleanFigmaUrl);
-    const genericPts = clampPts(cell(col.storyPoints));
-
-    let androPts = clampPts(cell(col.androPts));
-    let iosPts = clampPts(cell(col.iosPts));
-    let bePts = clampPts(cell(col.bePts));
-    let qaPts = clampPts(cell(col.qaPts));
-    if (genericPts > 0 && androPts === 0 && iosPts === 0 && bePts === 0 && qaPts === 0) {
-      if (/\[\s*be\s*\]/i.test(rawName)) bePts = genericPts;
-      else if (/\[\s*ios\s*\]/i.test(rawName)) iosPts = genericPts;
-      else if (/\[\s*qa\s*\]/i.test(rawName)) qaPts = genericPts;
-      else androPts = genericPts;
-    }
 
     const id = `imp_${tsBase}_${rIdx}_${Math.random().toString(36).slice(2, 6)}`;
     const item = sanitizeBacklogDoc({
@@ -642,16 +619,12 @@ export function mapCsvRowsToBacklogItems(rows, options = {}) {
       figma: needFigma,
       figmaUrl: cleanFigmaUrl,
       category: mapImportedCategory(cell(col.category)),
-      androPts,
       androDev: sanitizeDevList(cell(col.androDev)),
       androStatus: mapImportedDevStatus(cell(col.androStatus)),
-      iosPts,
       iosDev: sanitizeDevList(cell(col.iosDev)),
       iosStatus: mapImportedDevStatus(cell(col.iosStatus)),
-      bePts,
       beDev: sanitizeDevList(cell(col.beDev)),
       beStatus: mapImportedDevStatus(cell(col.beStatus)),
-      qaPts,
       qaDev: sanitizeDevList(cell(col.qaDev)),
       qaStatus: mapImportedDevStatus(cell(col.qaStatus)),
       overallStatus: mapImportedOverallStatus(cell(col.overallStatus)),
@@ -688,16 +661,12 @@ export function sanitizeBacklogDoc(raw, fallbackId = '') {
     figma: figmaNeeded,
     figmaUrl: figmaNeeded ? cleanFigmaUrl : '',
     category: VALID_CATEGORIES.includes(src.category) ? src.category : 'Uncategorized',
-    androPts: clampPts(src.androPts),
     androDev: sanitizeDevList(src.androDev),
     androStatus: VALID_DEV_STATUSES.includes(src.androStatus) ? src.androStatus : 'N/A',
-    iosPts: clampPts(src.iosPts),
     iosDev: sanitizeDevList(src.iosDev),
     iosStatus: VALID_DEV_STATUSES.includes(src.iosStatus) ? src.iosStatus : 'N/A',
-    bePts: clampPts(src.bePts),
     beDev: sanitizeDevList(src.beDev),
     beStatus: VALID_DEV_STATUSES.includes(src.beStatus) ? src.beStatus : 'N/A',
-    qaPts: clampPts(src.qaPts),
     qaDev: sanitizeDevList(src.qaDev),
     qaStatus: VALID_DEV_STATUSES.includes(src.qaStatus) ? src.qaStatus : 'N/A',
     overallStatus: VALID_OVERALL_STATUSES.includes(src.overallStatus) ? src.overallStatus : 'To Do',

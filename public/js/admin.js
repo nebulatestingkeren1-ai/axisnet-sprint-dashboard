@@ -354,7 +354,7 @@ export function initAdminModule(ctx) {
                 <div class="flex items-center gap-1.5">
                   <span class="text-[11px] font-semibold text-slate-600 dark:text-slate-400">Role:</span>
                   <select data-admin-role-email="${escapeAttr(u.email)}" aria-label="Role untuk ${escapeAttr(labelName)}" ${isSelf ? 'disabled' : ''} class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500 cursor-pointer disabled:opacity-60">
-                    <option value="dev" ${uRole === 'dev' ? 'selected' : ''}>Dev (Category, Dev, Pt, Notes)</option>
+                    <option value="dev" ${uRole === 'dev' ? 'selected' : ''}>Dev (Category, Dev, Notes)</option>
                     <option value="ao" ${uRole === 'ao' ? 'selected' : ''}>AO (Edit Sprint Backlog &amp; All Tabs)</option>
                     <option value="admin" ${uRole === 'admin' ? 'selected' : ''}>Admin (PM)</option>
                   </select>

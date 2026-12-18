@@ -590,9 +590,15 @@ test('7. renderDashboard aggregates fromBacklog completed items across metrics',
   const workloadHtml = document.getElementById('individualWorkloadGrid')?.innerHTML || '';
   const statusBodyHtml = document.getElementById('statusTableBody')?.innerHTML || '';
 
-  assert.ok(discBodyHtml.includes('Frontend Android') && discBodyHtml.includes('>8<'));
-  assert.ok(workloadHtml.includes('Ilham') && workloadHtml.includes('8'));
-  assert.ok(statusBodyHtml.includes('Done') && statusBodyHtml.includes('>1<') && statusBodyHtml.includes('>8<'));
+  assert.ok(discBodyHtml.includes('Frontend Android') && discBodyHtml.includes('>1<'));
+  assert.ok(!discBodyHtml.includes('>8<') && !discBodyHtml.includes('>5<'));
+  assert.ok(workloadHtml.includes('Ilham') && workloadHtml.includes('1 task'));
+  assert.ok(!/\bpts\b/i.test(workloadHtml));
+  assert.ok(statusBodyHtml.includes('Done') && statusBodyHtml.includes('>1<') && !statusBodyHtml.includes('>8<'));
+
+  const kpiText = document.getElementById('kpiCardsContainer')?.innerHTML || '';
+  assert.ok(kpiText.includes('COMPLETED TASKS') && kpiText.includes('IN PROGRESS'));
+  assert.ok(!/STORY POINTS|COMPLETED POINTS/i.test(kpiText));
 });
 
 test('8. Email/Password Sign Up validates confirmation match and renders Waiting Approval', async () => {
@@ -1081,7 +1087,8 @@ test('19. Bulk CSV/JIRA Import handles RFC-4180 CSV, skips duplicate JIRA keys, 
   assert.equal(mapped.items.length, 1);
   assert.equal(mapped.items[0].jiraKey, 'NSA-9001');
   assert.equal(mapped.items[0].category, 'Bugfix');
-  assert.equal(mapped.items[0].androPts, 5);
+  assert.equal('androPts' in mapped.items[0], false);
+  assert.equal('storyPoints' in mapped.items[0], false);
   assert.equal(mapped.skippedDuplicates.length, 1);
   assert.equal(mapped.invalidRows.length, 1);
 
@@ -1340,16 +1347,12 @@ test('22. JIRA links render compact NSA-xxxxx label across all tabs while preser
       figma: false,
       figmaUrl: '',
       category: 'New Feature',
-      androPts: 3,
       androDev: ['Ilham'],
       androStatus: 'In Progress',
-      iosPts: 0,
       iosDev: [],
       iosStatus: 'N/A',
-      bePts: 0,
       beDev: [],
       beStatus: 'N/A',
-      qaPts: 0,
       qaDev: [],
       qaStatus: 'N/A',
       overallStatus: 'Hold',
@@ -1480,4 +1483,73 @@ test('23. Today WIB date renders beside Daily Standup 10:30 time across auth hea
   assert.equal(document.getElementById('authTodayDate').textContent, liveLabel);
   assert.equal(document.getElementById('headerTodayDate').textContent, liveLabel);
   assert.equal(document.getElementById('standupModalTodayDate').textContent, liveLabel);
+});
+
+test('24. Story Points removed across Backlog, Kanban, Dashboard, RBAC, CSV, and sanitizers', async () => {
+  const utils = await import(path.join(REPO_DIR, 'public/js/utils.js'));
+  const legacyItem = {
+    id: 'b_legacy_pts',
+    order: 1,
+    name: 'Legacy Points Item',
+    sprint: 'Sprint 1',
+    release: 'v1.2.0',
+    uiDesigner: 'Nadia',
+    jiraKey: 'NSA-7777',
+    figma: false,
+    figmaUrl: '',
+    category: 'Improvement',
+    androPts: 8, androDev: [], androStatus: 'N/A',
+    iosPts: 5, iosDev: ['Rafi'], iosStatus: 'In Progress',
+    bePts: 3, beDev: [], beStatus: 'N/A',
+    qaPts: 2, qaDev: [], qaStatus: 'N/A',
+    overallStatus: 'In Progress',
+    notes: ''
+  };
+  const savedBacklog = [...t.getBacklogItems()];
+
+  try {
+    // Sanitizer strips legacy *Pts from Firestore docs
+    const sanitized = utils.sanitizeBacklogDoc(legacyItem, legacyItem.id);
+    for (const key of ['androPts', 'iosPts', 'bePts', 'qaPts']) {
+      assert.equal(key in sanitized, false, `${key} must be stripped`);
+    }
+    assert.equal(utils.sanitizeBacklogDoc === undefined, false);
+    assert.equal(typeof utils.clampPts, 'undefined');
+
+    // Legacy androPts alone no longer counts as Android frontend work
+    assert.equal(t.hasFrontendWork({ ...legacyItem, iosDev: [], iosStatus: 'N/A' }), false);
+    assert.equal(t.hasFrontendWork(legacyItem), true);
+
+    // RBAC: no role may edit *Pts fields
+    for (const role of ['admin', 'ao', 'dev']) {
+      t.setCurrentUserProfile({ email: `${role}@axisnet.test`, role, status: 'approved', displayName: role });
+      for (const field of ['androPts', 'iosPts', 'bePts', 'qaPts']) {
+        assert.equal(t.canEditBacklogField(field), false, `${role} must not edit ${field}`);
+      }
+    }
+    t.setCurrentUserProfile({ email: 'dev@axisnet.test', role: 'dev', status: 'approved', displayName: 'dev' });
+    assert.equal(t.canEditBacklogField('notes'), true);
+    assert.equal(t.canEditBacklogField('androDev'), true);
+    t.setCurrentUserProfile({ email: 'admin@axisnet.test', role: 'admin', status: 'approved', displayName: 'Admin Tester' });
+
+    // Backlog table + Kanban render without any points UI
+    t.setFilters('ALL');
+    t.setBacklogItems([legacyItem]);
+    t.renderBacklogTable();
+    const tableHtml = document.getElementById('backlogTableBody').innerHTML;
+    assert.ok(tableHtml.includes('Legacy Points Item'));
+    assert.ok(!tableHtml.includes('data-pts-id'));
+    assert.ok(!/Unestimated|\bpts\b|Story Points/i.test(tableHtml));
+
+    t.renderBacklogKanban();
+    const kanbanHtml = document.getElementById('backlogKanbanContainer')?.innerHTML || '';
+    assert.ok(kanbanHtml.includes('Legacy Points Item'));
+    assert.ok(!/\bpts\b|Story Points|Unestimated/i.test(kanbanHtml));
+
+    // Static HTML copy no longer mentions story points
+    assert.ok(!/story\s*points?/i.test(htmlText));
+  } finally {
+    t.setBacklogItems(savedBacklog);
+    t.setCurrentUserProfile({ email: 'admin@axisnet.test', role: 'admin', status: 'approved', displayName: 'Admin Tester' });
+  }
 });

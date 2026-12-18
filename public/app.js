@@ -86,8 +86,6 @@ import {
   renderDashboard,
   renderRecentActivity,
   renderReleaseReadiness,
-  getItemTotalPts,
-  hasAssignedDevelopers,
   destroyDashboardCharts,
   initDashboardModule
 } from './js/dashboard.js';
@@ -283,13 +281,13 @@ function canManageSprints() {
 }
 
 function canEditBacklogField(field) {
+  if (String(field || '').endsWith('Pts')) return false;
   const r = getUserRole();
   if (r === 'admin' || r === 'ao') return true;
   if (r === 'dev') {
     const devEditable = [
       'category',
       'androDev', 'iosDev', 'beDev', 'qaDev',
-      'androPts', 'iosPts', 'bePts', 'qaPts',
       'notes'
     ];
     return devEditable.includes(field);
@@ -301,10 +299,8 @@ function canEditBacklogField(field) {
 function hasFrontendWork(item) {
   if (!item) return false;
   const hasAndro = (Array.isArray(item.androDev) && item.androDev.length > 0) ||
-    (Number(item.androPts) > 0) ||
     (item.androStatus && item.androStatus !== 'N/A');
   const hasIos = (Array.isArray(item.iosDev) && item.iosDev.length > 0) ||
-    (Number(item.iosPts) > 0) ||
     (item.iosStatus && item.iosStatus !== 'N/A');
   return Boolean(hasAndro || hasIos);
 }
@@ -313,10 +309,8 @@ function getFrontendPlatforms(item) {
   const plats = [];
   if (!item) return plats;
   const hasAndro = (Array.isArray(item.androDev) && item.androDev.length > 0) ||
-    (Number(item.androPts) > 0) ||
     (item.androStatus && item.androStatus !== 'N/A');
   const hasIos = (Array.isArray(item.iosDev) && item.iosDev.length > 0) ||
-    (Number(item.iosPts) > 0) ||
     (item.iosStatus && item.iosStatus !== 'N/A');
   if (hasAndro) plats.push('Android');
   if (hasIos) plats.push('iOS');
@@ -2161,7 +2155,7 @@ function indicateSaveError(err) {
 
 window.updateBacklogField = async function(id, field, value) {
   if (!canEditBacklogField(field)) {
-    showToast('Role Dev hanya dapat mengedit Category, Developer, Point & Notes.');
+    showToast('Role Dev hanya dapat mengedit Category, Developer & Notes.');
     renderBacklogTable();
     return;
   }
@@ -2174,9 +2168,7 @@ window.updateBacklogField = async function(id, field, value) {
     }
   }
 
-  const normalizedValue = field.endsWith('Pts')
-    ? Math.max(0, Math.min(100, Number(value) || 0))
-    : (Array.isArray(value) ? [...value] : value);
+  const normalizedValue = Array.isArray(value) ? [...value] : value;
 
   const prevItem = backlogItems.find(b => b.id === id);
   const oldVal = prevItem ? cloneData(prevItem[field]) : '';
@@ -2196,7 +2188,6 @@ window.updateBacklogField = async function(id, field, value) {
       const fieldLabels = {
         category: 'Category',
         uiDesigner: 'UI Designer',
-        androPts: 'Android Pts', iosPts: 'iOS Pts', bePts: 'BE Pts', qaPts: 'QA Pts',
         androDev: 'Android Dev', iosDev: 'iOS Dev', beDev: 'BE Dev', qaDev: 'QA Dev',
         androStatus: 'Android Status', iosStatus: 'iOS Status', beStatus: 'BE Status', qaStatus: 'QA Status',
         overallStatus: 'Overall Status'
@@ -2874,13 +2865,11 @@ function updateTabBadges() {
 // =========================================================================
 // 13. SPRINT BACKLOG TABLE & KANBAN BOARD
 // =========================================================================
-function renderDisciplineCell(item, ptsKey, devKey, statusKey) {
-  const pts = Number(item[ptsKey]) || 0;
+function renderDisciplineCell(item, devKey, statusKey) {
   const devs = Array.isArray(item[devKey]) ? item[devKey] : [];
   const status = item[statusKey] || 'N/A';
   const statuses = ['N/A', 'To Do', 'In Progress', 'Selftest', 'Waiting', 'Done'];
   const canEditDev = canEditBacklogField(devKey);
-  const canEditPts = canEditBacklogField(ptsKey);
   const canEditSts = canEditBacklogField(statusKey);
 
   const statusColors = {
@@ -2898,12 +2887,9 @@ function renderDisciplineCell(item, ptsKey, devKey, statusKey) {
 
   return `
     <div class="space-y-1.5">
-      <div class="flex items-center gap-1">
-        <input type="number" min="0" max="50" value="${pts}" ${canEditPts ? '' : 'disabled'}
-          data-pts-id="${escapeAttr(item.id)}" data-pts-field="${ptsKey}" aria-label="Story points ${escapeAttr(ptsKey.replace('Pts', ''))} untuk ${escapeAttr(item.name)}"
-          class="w-11 px-1.5 py-0.5 rounded-md text-[11px] font-mono font-bold text-center bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500 disabled:opacity-70 disabled:cursor-not-allowed" title="Story Points" />
+      <div>
         <select ${canEditSts ? '' : 'disabled'} data-select-id="${escapeAttr(item.id)}" data-select-field="${statusKey}" aria-label="Status ${escapeAttr(statusKey.replace('Status', ''))} untuk ${escapeAttr(item.name)}"
-          class="inline-select flex-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-axis-500 disabled:opacity-75 disabled:cursor-not-allowed ${statusColors[status] || statusColors['N/A']}">
+          class="inline-select w-full px-2 py-0.5 rounded-md text-[11px] font-semibold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-axis-500 disabled:opacity-75 disabled:cursor-not-allowed ${statusColors[status] || statusColors['N/A']}">
           ${statuses.map(s => `<option value="${s}" ${status === s ? 'selected' : ''}>${s}</option>`).join('')}
         </select>
       </div>
@@ -3040,12 +3026,6 @@ function renderBacklogTable() {
       ? 'bg-pink-50 text-pink-700 border-pink-200 dark:bg-pink-950/60 dark:text-pink-300 dark:border-pink-800'
       : 'bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
 
-    const totalPts = getItemTotalPts(item);
-    const isUnestimated = totalPts === 0 && hasAssignedDevelopers(item);
-    const ptsBadge = isUnestimated
-      ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-bold" title="Sudah ada PIC namun Story Points masih 0">⚠️ 0 pts • Unestimated</span>`
-      : `<span class="text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400">${totalPts} pts</span>`;
-
     return `
       <tr id="backlog-row-${escapeAttr(item.id)}" class="group hover:bg-slate-50/80 dark:hover:bg-[#1c2538]/80 transition-colors align-top">
         <td class="px-2.5 py-3 text-center font-semibold font-mono text-slate-500 dark:text-slate-400 sticky-no-col bg-white dark:bg-[#161d2e] group-hover:bg-slate-50 dark:group-hover:bg-[#1c2538]">${idx + 1}</td>
@@ -3054,7 +3034,6 @@ function renderBacklogTable() {
           <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
             ${item.jiraKey ? renderJiraLink(item.jiraKey) : ''}
             ${item.isCarryOver ? `<span class="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-bold" title="Carry over dari ${escapeAttr(item.carriedFromSprint || 'sprint sebelumnya')}">↪ Carry-over</span>` : ''}
-            ${ptsBadge}
           </div>
         </td>
         <td class="px-2.5 py-3 whitespace-nowrap">
@@ -3080,10 +3059,10 @@ function renderBacklogTable() {
             ${categories.map(c => `<option value="${c}" ${(item.category || 'Uncategorized') === c ? 'selected' : ''}>${c}</option>`).join('')}
           </select>
         </td>
-        <td class="px-2.5 py-3">${renderDisciplineCell(item, 'androPts', 'androDev', 'androStatus')}</td>
-        <td class="px-2.5 py-3">${renderDisciplineCell(item, 'iosPts', 'iosDev', 'iosStatus')}</td>
-        <td class="px-2.5 py-3">${renderDisciplineCell(item, 'bePts', 'beDev', 'beStatus')}</td>
-        <td class="px-2.5 py-3">${renderDisciplineCell(item, 'qaPts', 'qaDev', 'qaStatus')}</td>
+        <td class="px-2.5 py-3">${renderDisciplineCell(item, 'androDev', 'androStatus')}</td>
+        <td class="px-2.5 py-3">${renderDisciplineCell(item, 'iosDev', 'iosStatus')}</td>
+        <td class="px-2.5 py-3">${renderDisciplineCell(item, 'beDev', 'beStatus')}</td>
+        <td class="px-2.5 py-3">${renderDisciplineCell(item, 'qaDev', 'qaStatus')}</td>
         <td class="px-2.5 py-3 align-top backlog-notes-col sticky-col-right-notes bg-white dark:bg-[#161d2e] group-hover:bg-slate-50 dark:group-hover:bg-[#1c2538]">
           <div class="relative">
             <textarea rows="${wideNotesCol ? 6 : 4}" maxlength="5000" ${canEditNotes ? '' : 'disabled'} data-backlog-note-id="${escapeAttr(item.id)}" aria-label="Standup Notes untuk ${escapeAttr(item.name)}" placeholder="${canEditNotes ? 'Tulis update DS & blockers (auto-save)...' : 'No notes'}"
@@ -3119,7 +3098,7 @@ function renderBacklogTable() {
               </button>
             </div>
           ` : `
-            <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300" title="Dev Access: Category, Dev, Point & Notes">
+            <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300" title="Dev Access: Category, Dev & Notes">
               <i data-lucide="lock" class="w-3 h-3"></i>
               <span>Dev Mode</span>
             </span>
@@ -3147,7 +3126,6 @@ function renderBacklogKanban() {
 
   container.innerHTML = columns.map(col => {
     const colItems = items.filter(i => (i.overallStatus || 'To Do') === col.status);
-    const colPts = colItems.reduce((acc, i) => acc + getItemTotalPts(i), 0);
 
     const cardsHtml = colItems.length > 0 ? colItems.map(item => {
       const allPics = [
@@ -3156,7 +3134,6 @@ function renderBacklogKanban() {
         ...(item.beDev || []).map(d => ({ name: d, tag: 'BE' })),
         ...(item.qaDev || []).map(d => ({ name: d, tag: 'QA' }))
       ];
-      const totalPts = getItemTotalPts(item);
       return `
         <div ${canDrag ? `draggable="true" data-kanban-id="${escapeAttr(item.id)}"` : ''}
           class="p-3.5 rounded-xl bg-white dark:bg-[#161d2e] border border-slate-200 dark:border-slate-700/80 shadow-sm hover:border-axis-400 dark:hover:border-axis-500 transition space-y-2.5 ${canDrag ? 'cursor-grab active:cursor-grabbing' : ''}">
@@ -3166,7 +3143,6 @@ function renderBacklogKanban() {
               ${renderFigmaBadge(item)}
               <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300">${escapeHtml(item.sprint || '—')}</span>
             </div>
-            <span class="text-[11px] font-mono font-extrabold ${totalPts === 0 && allPics.length > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'}">${totalPts} pts</span>
           </div>
           <div class="text-xs font-bold text-slate-900 dark:text-white leading-snug">${escapeHtml(item.name)}</div>
           ${item.notes ? `<div class="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/70 text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">${escapeHtml(item.notes)}</div>` : ''}
@@ -3204,7 +3180,7 @@ function renderBacklogKanban() {
             <span class="w-2.5 h-2.5 rounded-full ${col.dot}"></span>
             <span class="text-xs font-extrabold">${col.title}</span>
           </div>
-          <span class="text-[11px] font-bold opacity-80">${colItems.length} • ${colPts} pts</span>
+          <span class="text-[11px] font-bold opacity-80">${colItems.length} ${colItems.length === 1 ? 'item' : 'items'}</span>
         </div>
         <div class="p-3 space-y-2.5 overflow-y-auto flex-1">
           ${cardsHtml}
@@ -3355,10 +3331,10 @@ window.saveBacklogModal = async function(e) {
       const newItem = {
         id: newId,
         order: getNextOrder(backlogItems),
-        androPts: 0, androDev: [], androStatus: 'N/A',
-        iosPts: 0, iosDev: [], iosStatus: 'N/A',
-        bePts: 0, beDev: [], beStatus: 'N/A',
-        qaPts: 0, qaDev: [], qaStatus: 'N/A',
+        androDev: [], androStatus: 'N/A',
+        iosDev: [], iosStatus: 'N/A',
+        beDev: [], beStatus: 'N/A',
+        qaDev: [], qaStatus: 'N/A',
         ...payload
       };
       if (overallStatus === 'Done') {
@@ -3492,10 +3468,10 @@ window.restoreFinishedToBacklog = async function(finishedId) {
         jiraKey: finItem.jiraKey || '',
         figma: false,
         category: 'Uncategorized',
-        androPts: 0, androDev: [], androStatus: 'N/A',
-        iosPts: 0, iosDev: [], iosStatus: 'N/A',
-        bePts: 0, beDev: [], beStatus: 'N/A',
-        qaPts: 0, qaDev: [], qaStatus: 'N/A',
+        androDev: [], androStatus: 'N/A',
+        iosDev: [], iosStatus: 'N/A',
+        beDev: [], beStatus: 'N/A',
+        qaDev: [], qaStatus: 'N/A',
         overallStatus: 'In Progress',
         notes: ''
       };
@@ -3920,13 +3896,13 @@ window.exportActiveTabCSV = function() {
     ]);
   } else {
     filename = 'axisnet_sprint_backlog.csv';
-    headers = ['No', 'Feature / Backlog Item', 'Sprint', 'Release', 'UI Designer', 'Figma Status', 'Figma URL', 'JIRA Key', 'Category', 'Andro Pts', 'Andro Dev', 'Andro Status', 'iOS Pts', 'iOS Dev', 'iOS Status', 'BE Pts', 'BE Dev', 'BE Status', 'QA Pts', 'QA Dev', 'QA Status', 'Overall Status', 'Notes'];
+    headers = ['No', 'Feature / Backlog Item', 'Sprint', 'Release', 'UI Designer', 'Figma Status', 'Figma URL', 'JIRA Key', 'Category', 'Andro Dev', 'Andro Status', 'iOS Dev', 'iOS Status', 'BE Dev', 'BE Status', 'QA Dev', 'QA Status', 'Overall Status', 'Notes'];
     rows = getFilteredBacklog().map((i, idx) => [
       idx + 1, i.name, i.sprint, i.release, i.uiDesigner, isFigmaNeeded(i) ? 'Need' : 'No Need', i.figmaUrl || '', i.jiraKey, i.category,
-      i.androPts, (i.androDev || []).join(', '), i.androStatus,
-      i.iosPts, (i.iosDev || []).join(', '), i.iosStatus,
-      i.bePts, (i.beDev || []).join(', '), i.beStatus,
-      i.qaPts, (i.qaDev || []).join(', '), i.qaStatus,
+      (i.androDev || []).join(', '), i.androStatus,
+      (i.iosDev || []).join(', '), i.iosStatus,
+      (i.beDev || []).join(', '), i.beStatus,
+      (i.qaDev || []).join(', '), i.qaStatus,
       i.overallStatus, i.notes
     ]);
   }
@@ -4222,11 +4198,7 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('change', (e) => {
   const target = e.target;
-  if (target.hasAttribute('data-pts-id')) {
-    const pts = Math.max(0, Math.min(100, Number(target.value) || 0));
-    target.value = pts;
-    updateBacklogField(target.getAttribute('data-pts-id'), target.getAttribute('data-pts-field'), pts);
-  } else if (target.hasAttribute('data-select-id')) {
+  if (target.hasAttribute('data-select-id')) {
     updateBacklogField(target.getAttribute('data-select-id'), target.getAttribute('data-select-field'), target.value);
   } else if (target.hasAttribute('data-figma-status-id')) {
     updateFigmaStatus(target.getAttribute('data-figma-status-id'), target.value === 'need');
@@ -4495,5 +4467,7 @@ export const __test = {
   copyStandupSummary: window.copyStandupSummary,
   setActivityLogs: (l) => { activityLogs = l; },
   formatTodayWibIndo,
-  updateTodayDateDisplays
+  updateTodayDateDisplays,
+  canEditBacklogField,
+  hasFrontendWork
 };

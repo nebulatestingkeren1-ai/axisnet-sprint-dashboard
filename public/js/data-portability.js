@@ -363,8 +363,8 @@ export function initDataPortabilityModule(ctx) {
   };
 
   window.downloadBacklogCsvTemplate = function() {
-    const headers = ['Feature / Backlog Item', 'JIRA Key', 'Category', 'Sprint', 'Release', 'UI Designer', 'Figma Status', 'Figma URL', 'Andro Pts', 'Andro Dev', 'iOS Pts', 'iOS Dev', 'BE Pts', 'BE Dev', 'QA Pts', 'QA Dev', 'Overall Status', 'Notes'];
-    const sample = ['[Sample] New Paket Promo Banner', 'NSA-55001', 'New Feature', ctx.getActiveSprintObj()?.name || 'Sprint 119', ctx.getDefaultNextReleaseVersion?.() || 'v.11.4', 'Bimbim', 'Need', 'https://www.figma.com/design/example', '5', 'Ilham', '5', 'Endang', '3', 'Hari', '3', 'Dewi', 'To Do', 'Catatan standup awal'];
+    const headers = ['Feature / Backlog Item', 'JIRA Key', 'Category', 'Sprint', 'Release', 'UI Designer', 'Figma Status', 'Figma URL', 'Andro Dev', 'iOS Dev', 'BE Dev', 'QA Dev', 'Overall Status', 'Notes'];
+    const sample = ['[Sample] New Paket Promo Banner', 'NSA-55001', 'New Feature', ctx.getActiveSprintObj()?.name || 'Sprint 119', ctx.getDefaultNextReleaseVersion?.() || 'v.11.4', 'Bimbim', 'Need', 'https://www.figma.com/design/example', 'Ilham', 'Endang', 'Hari', 'Dewi', 'To Do', 'Catatan standup awal'];
     const csv = '\uFEFF' + [headers, sample].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     triggerFileDownload('axisnet_backlog_import_template.csv', csv, 'text/csv;charset=utf-8;');
     ctx.showToast('Template CSV berhasil diunduh.');
