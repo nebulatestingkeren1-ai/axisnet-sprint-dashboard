@@ -1279,3 +1279,189 @@ test('21. Release Date schedule auto-rolls over expired Next Release and switche
     await t.handleLogout();
   }
 });
+
+test('22. JIRA links render compact NSA-xxxxx label across all tabs while preserving exact clickable URLs', async () => {
+  await seedAuthenticatedAdmin();
+  try {
+    t.setCurrentUserProfile({ email: 'ao@axisnet.test', role: 'ao', status: 'approved', displayName: 'AO Tester' });
+    t.updateHeaderForUser();
+    t.setFilters('ALL');
+
+    // 1) Pure extractJiraDisplayKey across URL and non-URL formats
+    assert.equal(t.extractJiraDisplayKey('https://jira.xl.co.id/browse/NSA-54700'), 'NSA-54700');
+    assert.equal(t.extractJiraDisplayKey('https://jira.xl.co.id/browse/NSA-54700?atlOrigin=1#comment-99'), 'NSA-54700');
+    assert.equal(t.extractJiraDisplayKey('https://xlaxiata.atlassian.net/jira/software/projects/NSA/boards/12?selectedIssue=nsa-54700'), 'NSA-54700');
+    assert.equal(t.extractJiraDisplayKey('https://jira.xl.co.id/projects/NSA/issues/NSA-54700'), 'NSA-54700');
+    assert.equal(t.extractJiraDisplayKey('jira.xl.co.id/browse/NSA-54700'), 'NSA-54700');
+    assert.equal(t.extractJiraDisplayKey('nsa-54700'), 'NSA-54700');
+    assert.equal(t.extractJiraDisplayKey('https://jira.xl.co.id/browse/AXIS-123'), 'AXIS-123');
+    assert.equal(t.extractJiraDisplayKey('https://example.com/some/page#comment-123'), 'example.com');
+    assert.equal(t.extractJiraDisplayKey('Sprint 119'), 'Sprint 119');
+    assert.equal(t.extractJiraDisplayKey('RELEASE_ROLLOVER'), 'RELEASE_ROLLOVER');
+
+    // 2) URL preservation & XSS safety
+    const fullUrl = 'https://xlaxiata.atlassian.net/browse/NSA-54700?atlOrigin=abc';
+    assert.equal(t.getJiraUrl(fullUrl), fullUrl);
+    assert.equal(t.getJiraUrl('jira.xl.co.id/browse/NSA-54700'), 'https://jira.xl.co.id/browse/NSA-54700');
+    assert.equal(t.normalizeJiraUrlInput('javascript:alert(1)'), '');
+    assert.ok(t.getJiraUrl('javascript:alert(1)').startsWith('https://'));
+
+    const linkHtml = t.renderJiraLink(fullUrl);
+    assert.ok(linkHtml.includes(`href="${fullUrl}"`));
+    assert.ok(linkHtml.includes('>NSA-54700<'));
+    assert.equal(linkHtml.replace(/<[^>]+>/g, '').trim(), 'NSA-54700');
+
+    // 3) CSV deduplication treats full JIRA URL and NSA-54700 as duplicates + preview renders compact key
+    const csvWithUrl = 'Summary,Issue Key,Issue Type,Sprint,Fix Version/s,Story Points\n' +
+      `"Full URL Import","${fullUrl}",Story,"Sprint 1","v.11.4",3\n` +
+      '"Duplicate Compact Key","NSA-54700",Story,"Sprint 1","v.11.4",2\n';
+    const csvRows = t.parseCsvText(csvWithUrl);
+    const csvMapped = t.mapCsvRowsToBacklogItems(csvRows, { existingItems: [] });
+    assert.equal(csvMapped.items.length, 1);
+    assert.equal(csvMapped.items[0].jiraKey, fullUrl);
+    assert.equal(csvMapped.skippedDuplicates.length, 1);
+
+    t.openImportCsvModal();
+    await t.handleImportCsvFileSelect(null, csvWithUrl);
+    const csvPreviewHtml = document.getElementById('importCsvPreviewBody').innerHTML;
+    assert.ok(csvPreviewHtml.includes('>NSA-54700<'));
+    assert.ok(!csvPreviewHtml.replace(/<[^>]+>/g, '').includes('xlaxiata.atlassian.net'));
+    t.closeImportCsvModal();
+
+    // 4) Cross-tab DOM verification with full JIRA URL
+    const backlogUrlItem = {
+      id: 'b_url_1',
+      order: 1,
+      name: 'Compact JIRA Link Feature',
+      sprint: 'Sprint 1',
+      release: 'v.11.4',
+      uiDesigner: 'Bimbim',
+      jiraKey: fullUrl,
+      figma: false,
+      figmaUrl: '',
+      category: 'New Feature',
+      androPts: 3,
+      androDev: ['Ilham'],
+      androStatus: 'In Progress',
+      iosPts: 0,
+      iosDev: [],
+      iosStatus: 'N/A',
+      bePts: 0,
+      beDev: [],
+      beStatus: 'N/A',
+      qaPts: 0,
+      qaDev: [],
+      qaStatus: 'N/A',
+      overallStatus: 'Hold',
+      notes: 'Waiting API'
+    };
+    const backlogProgressItem = {
+      ...backlogUrlItem,
+      id: 'b_url_2',
+      order: 2,
+      overallStatus: 'In Progress',
+      notes: ''
+    };
+    t.setBacklogItems([backlogUrlItem, backlogProgressItem]);
+    t.setActivityLogs([{
+      id: 'log_url_1',
+      actorName: 'AO Tester',
+      actorEmail: 'ao@axisnet.test',
+      action: 'UPDATE',
+      targetKey: fullUrl,
+      targetName: 'Compact JIRA Link Feature',
+      detail: 'mengedit status',
+      timestamp: Date.now()
+    }]);
+    t.setDeployItems([{
+      id: 'f_url_1',
+      order: 1,
+      name: 'Deploy Full URL Feature',
+      sprint: 'Sprint 1',
+      release: 'v.11.4',
+      jiraKey: fullUrl,
+      deploymentStatus: 'Waiting',
+      deploymentDate: '',
+      pentestStatus: 'Waiting'
+    }]);
+    t.setStoredDeployItems([{
+      id: 'st_url_1',
+      name: 'Stored Full URL Feature',
+      sprint: 'Sprint 1',
+      release: 'v.11.4',
+      jiraKey: fullUrl,
+      deploymentDate: '2026-12-20',
+      pentestStatus: 'Done',
+      storedBy: 'AO Tester',
+      storedAt: Date.now()
+    }]);
+    t.setReleaseItems([{
+      id: 'rel_url_1',
+      name: 'Release Full URL Feature',
+      sprint: 'Sprint 1',
+      jiraKey: fullUrl,
+      category: 'New Feature',
+      fePlatforms: ['Android'],
+      feDevs: ['Ilham'],
+      releaseVersion: 'v.11.4'
+    }]);
+
+    // Tab 1: Executive Dashboard Watchlist + Recent Activity
+    t.renderDashboard();
+    t.renderRecentActivity();
+    const watchlistHtml = document.getElementById('watchlistTableBody').innerHTML;
+    const activityHtml = document.getElementById('recentActivityList').innerHTML;
+    assert.ok(watchlistHtml.includes(`href="${fullUrl}"`));
+    assert.ok(watchlistHtml.includes('>NSA-54700<'));
+    assert.ok(!watchlistHtml.replace(/<[^>]+>/g, '').includes('xlaxiata.atlassian.net'));
+    assert.ok(activityHtml.includes(`href="${fullUrl}"`));
+    assert.ok(activityHtml.includes('>NSA-54700<'));
+    assert.ok(!activityHtml.replace(/<[^>]+>/g, '').includes('xlaxiata.atlassian.net'));
+
+    // Tab 2: Sprint Backlog Table + Kanban + Notes Modal + Carry-Over Modal + Standup Modal
+    t.renderBacklogTable();
+    t.renderBacklogKanban();
+    const backlogHtml = document.getElementById('backlogTableBody').innerHTML;
+    const kanbanHtml = document.getElementById('backlogKanbanContainer').innerHTML;
+    assert.ok(backlogHtml.includes(`href="${fullUrl}"`) && backlogHtml.includes('>NSA-54700<'));
+    assert.ok(!backlogHtml.replace(/<[^>]+>/g, '').includes('xlaxiata.atlassian.net'));
+    assert.ok(kanbanHtml.includes(`href="${fullUrl}"`) && kanbanHtml.includes('>NSA-54700<'));
+    assert.ok(!kanbanHtml.replace(/<[^>]+>/g, '').includes('xlaxiata.atlassian.net'));
+
+    t.openNotesModal('b_url_1');
+    const nmMeta = document.getElementById('nm-meta').textContent;
+    assert.ok(nmMeta.includes('NSA-54700'));
+    assert.ok(!nmMeta.includes('https://'));
+
+    document.getElementById('coSourceSprint').value = 'Sprint 1';
+    t.renderCarryOverPreview();
+    const coHtml = document.getElementById('coPreviewList').innerHTML;
+    assert.ok(coHtml.includes(`href="${fullUrl}"`) && coHtml.includes('>NSA-54700<'));
+    assert.ok(!coHtml.replace(/<[^>]+>/g, '').includes('xlaxiata.atlassian.net'));
+
+    t.openStandupModal();
+    const standupHtml = document.getElementById('standupContent').innerHTML;
+    assert.ok(standupHtml.includes(`href="${fullUrl}"`) && standupHtml.includes('>NSA-54700<'));
+    assert.ok(!standupHtml.replace(/<[^>]+>/g, '').includes('xlaxiata.atlassian.net'));
+
+    // Tab 3: Deploy Items Table + Stored Archive Modal
+    t.renderFinishedTable();
+    t.renderStoredItemsModal();
+    const finishedHtml = document.getElementById('finishedTableBody').innerHTML;
+    const storedHtml = document.getElementById('storedItemsTableBody').innerHTML;
+    assert.ok(finishedHtml.includes(`href="${fullUrl}"`) && finishedHtml.includes('>NSA-54700<'));
+    assert.ok(!finishedHtml.replace(/<[^>]+>/g, '').includes('xlaxiata.atlassian.net'));
+    assert.ok(storedHtml.includes(`href="${fullUrl}"`) && storedHtml.includes('>NSA-54700<'));
+    assert.ok(!storedHtml.replace(/<[^>]+>/g, '').includes('xlaxiata.atlassian.net'));
+
+    // Tab 4: Release Items Table
+    document.getElementById('releaseVersionFilter').value = 'ALL';
+    t.renderReleaseItemsView();
+    const releaseHtml = document.getElementById('releaseItemsTableBody').innerHTML;
+    assert.ok(releaseHtml.includes(`href="${fullUrl}"`) && releaseHtml.includes('>NSA-54700<'));
+    assert.ok(!releaseHtml.replace(/<[^>]+>/g, '').includes('xlaxiata.atlassian.net'));
+  } finally {
+    document.getElementById('releaseVersionFilter').value = '__ACTIVE__';
+    await t.handleLogout();
+  }
+});

@@ -77,6 +77,84 @@ export function isFigmaNeeded(item) {
   return Boolean(item?.figma) || Boolean(sanitizeHttpUrl(item?.figmaUrl));
 }
 
+export function normalizeJiraUrlInput(raw) {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  const httpUrl = sanitizeHttpUrl(val);
+  if (httpUrl) return httpUrl;
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(val) && /^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+\//i.test(val)) {
+    return sanitizeHttpUrl(`https://${val}`);
+  }
+  return '';
+}
+
+const JIRA_ISSUE_KEY_EXACT = /^[A-Z][A-Z0-9_]{1,15}-\d+$/i;
+const JIRA_IGNORED_PREFIXES = /^(?:comment|utf|iso|sha|http|tls|v)$/i;
+
+function findJiraIssueKeyInText(text) {
+  const str = String(text || '');
+  if (!str) return '';
+  const nsaMatch = str.match(/\b(NSA-\d+)\b/i);
+  if (nsaMatch) return nsaMatch[1].toUpperCase();
+  const matches = str.match(/\b([A-Z][A-Z0-9]{1,15}-\d+)\b/gi) || [];
+  for (const m of matches) {
+    const prefix = m.split('-')[0];
+    if (!JIRA_IGNORED_PREFIXES.test(prefix)) return m.toUpperCase();
+  }
+  return '';
+}
+
+export function extractJiraDisplayKey(raw) {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+
+  const normalizedUrl = normalizeJiraUrlInput(val);
+  if (normalizedUrl) {
+    try {
+      const url = new URL(normalizedUrl);
+      for (const param of ['selectedIssue', 'issueKey', 'issue', 'key']) {
+        const candidate = (url.searchParams.get(param) || '').trim();
+        if (JIRA_ISSUE_KEY_EXACT.test(candidate)) return candidate.toUpperCase();
+      }
+      let decodedPath = url.pathname;
+      try { decodedPath = decodeURIComponent(url.pathname); } catch (e) {}
+      const segments = decodedPath.split('/').map(s => s.trim()).filter(Boolean);
+      for (let i = 0; i < segments.length - 1; i++) {
+        const seg = segments[i].toLowerCase();
+        if ((seg === 'browse' || seg === 'issues') && JIRA_ISSUE_KEY_EXACT.test(segments[i + 1])) {
+          return segments[i + 1].toUpperCase();
+        }
+      }
+      for (let i = segments.length - 1; i >= 0; i--) {
+        if (JIRA_ISSUE_KEY_EXACT.test(segments[i])) {
+          return segments[i].toUpperCase();
+        }
+      }
+      let decodedSearch = url.search;
+      try { decodedSearch = decodeURIComponent(url.search); } catch (e) {}
+      const pathSearchHit = findJiraIssueKeyInText(`${decodedPath} ${decodedSearch}`);
+      if (pathSearchHit) return pathSearchHit;
+
+      let decodedHash = url.hash;
+      try { decodedHash = decodeURIComponent(url.hash); } catch (e) {}
+      const hashHit = findJiraIssueKeyInText(decodedHash);
+      if (hashHit) return hashHit;
+
+      const host = (url.hostname || '').replace(/^www\./i, '');
+      if (!host) return 'JIRA Link';
+      return host.length > 22 ? `${host.slice(0, 21)}…` : host;
+    } catch (e) {
+      return 'JIRA Link';
+    }
+  }
+
+  if (JIRA_ISSUE_KEY_EXACT.test(val)) return val.toUpperCase();
+  if (val.length <= 24) return val;
+  const matched = findJiraIssueKeyInText(val);
+  if (matched) return matched;
+  return `${val.slice(0, 21)}…`;
+}
+
 export function compareNaturalDesc(a, b) {
   return String(b || '').localeCompare(String(a || ''), undefined, { numeric: true, sensitivity: 'base' });
 }
@@ -489,9 +567,14 @@ export function mapCsvRowsToBacklogItems(rows, options = {}) {
     storyPoints: findColIdx(['custom field (story points)', 'story points', 'points'])
   };
 
+  const normalizeJiraDedupeKey = (raw) => {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    return (extractJiraDisplayKey(s) || s).toUpperCase();
+  };
   const existingKeys = new Set(
     (options.existingItems || [])
-      .map(i => String(i.jiraKey || '').trim().toUpperCase())
+      .map(i => normalizeJiraDedupeKey(i.jiraKey))
       .filter(Boolean)
   );
   const seenImportedKeys = new Set();
@@ -515,7 +598,7 @@ export function mapCsvRowsToBacklogItems(rows, options = {}) {
     }
 
     const jiraKey = cell(col.jiraKey).slice(0, 200);
-    const upperKey = jiraKey.toUpperCase();
+    const upperKey = normalizeJiraDedupeKey(jiraKey);
     if (skipDuplicates && upperKey && (existingKeys.has(upperKey) || seenImportedKeys.has(upperKey))) {
       skippedDuplicates.push({ rowNumber: rIdx + 1, jiraKey, name: rawName });
       continue;

@@ -39,6 +39,8 @@ import {
   sanitizeDocId,
   sanitizeHttpUrl,
   normalizeFigmaUrlInput,
+  normalizeJiraUrlInput,
+  extractJiraDisplayKey,
   isFigmaNeeded,
   compareNaturalDesc,
   withTimeout,
@@ -328,22 +330,25 @@ function getDefaultNextReleaseVersion() {
 
 // Clickable JIRA & Figma Link Helpers
 function getJiraUrl(jiraKey) {
-  const key = String(jiraKey || '').trim();
-  if (!key) return '';
-  const directUrl = sanitizeHttpUrl(key);
+  const raw = String(jiraKey || '').trim();
+  if (!raw) return '';
+  const directUrl = normalizeJiraUrlInput(raw);
   if (directUrl) return directUrl;
+  const compactKey = extractJiraDisplayKey(raw) || raw;
   let base = sanitizeHttpUrl(workspaceSettings.jiraBaseUrl) || 'https://jira.xl.co.id/browse/';
   if (!base.endsWith('/')) base += '/';
-  return `${base}${encodeURIComponent(key)}`;
+  return `${base}${encodeURIComponent(compactKey)}`;
 }
 
 function renderJiraLink(jiraKey, extraClass = '') {
-  const key = String(jiraKey || '').trim();
-  if (!key) return '<span class="text-slate-500 dark:text-slate-400">—</span>';
-  const url = getJiraUrl(key);
-  return `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-axis-50 dark:bg-axis-950/60 hover:bg-axis-100 dark:hover:bg-axis-900/70 text-axis-700 dark:text-axis-300 font-mono text-xs font-bold underline decoration-axis-400/60 hover:decoration-axis-600 transition ${extraClass}" title="Buka ${escapeAttr(key)} di JIRA">
-    <span>${escapeHtml(key)}</span>
-    <i data-lucide="external-link" class="w-2.5 h-2.5 opacity-75"></i>
+  const raw = String(jiraKey || '').trim();
+  if (!raw) return '<span class="text-slate-500 dark:text-slate-400">—</span>';
+  const label = extractJiraDisplayKey(raw) || raw;
+  const url = getJiraUrl(raw);
+  const titleText = label !== raw ? `Buka ${label} di JIRA (${url})` : `Buka ${label} di JIRA`;
+  return `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-axis-50 dark:bg-axis-950/60 hover:bg-axis-100 dark:hover:bg-axis-900/70 text-axis-700 dark:text-axis-300 font-mono text-xs font-bold underline decoration-axis-400/60 hover:decoration-axis-600 whitespace-nowrap max-w-full transition ${extraClass}" title="${escapeAttr(titleText)}">
+    <span class="truncate max-w-[160px]">${escapeHtml(label)}</span>
+    <i data-lucide="external-link" class="w-2.5 h-2.5 opacity-75 shrink-0"></i>
   </a>`;
 }
 
@@ -413,7 +418,7 @@ async function recordActivity(action, targetKey, targetName, detail) {
       actorEmail: currentUserProfile.email,
       actorRole: getUserRole(),
       action,
-      targetKey: targetKey || '',
+      targetKey: extractJiraDisplayKey(targetKey) || String(targetKey || '').trim(),
       targetName: targetName || '',
       detail: detail || '',
       timestamp: Date.now()
@@ -2464,7 +2469,7 @@ window.openNotesModal = function(id) {
 
   if (idEl) idEl.value = item.id;
   if (titleEl) titleEl.textContent = item.name || '';
-  if (metaEl) metaEl.textContent = [item.jiraKey, item.sprint, item.overallStatus].filter(Boolean).join(' • ');
+  if (metaEl) metaEl.textContent = [extractJiraDisplayKey(item.jiraKey), item.sprint, item.overallStatus].filter(Boolean).join(' • ');
   if (taEl) {
     taEl.value = currentVal;
     taEl.disabled = !canEdit;
@@ -3559,11 +3564,12 @@ window.renderCarryOverPreview = function() {
   listEl.innerHTML = pendingItems.map(item => `
     <div class="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
       <div class="min-w-0">
-        <span class="font-mono text-xs font-bold text-axis-600 dark:text-axis-400 mr-1.5">${escapeHtml(item.jiraKey || 'NO-JIRA')}</span>
+        ${item.jiraKey ? renderJiraLink(item.jiraKey, 'mr-1.5') : '<span class="font-mono text-xs font-bold text-axis-600 dark:text-axis-400 mr-1.5">NO-JIRA</span>'}
         <span class="font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(item.name)}</span>
       </div>
       <span class="shrink-0">${renderStatusBadge(item.overallStatus)}</span>
     </div>`).join('');
+  safeCreateIcons();
 };
 
 window.executeCarryOverSprint = async function() {
@@ -3812,7 +3818,7 @@ window.openStandupModal = function() {
       <div class="space-y-2">
         ${blockers.length ? blockers.map(b => `
           <div class="p-3 rounded-xl bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-800/40">
-            <div class="font-bold text-slate-900 dark:text-white">${escapeHtml(b.jiraKey || 'NO-JIRA')} — ${escapeHtml(b.name)}</div>
+            <div class="font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-1">${b.jiraKey ? renderJiraLink(b.jiraKey, 'mr-1.5') : '<span class="font-mono text-xs text-slate-500 dark:text-slate-400 mr-1.5">NO-JIRA</span>'}<span>— ${escapeHtml(b.name)}</span></div>
             <div class="text-xs text-slate-600 dark:text-slate-300 mt-1">${escapeHtml(b.notes || 'Status: Hold')}</div>
           </div>`).join('') : '<p class="text-slate-400 text-xs">No blockers reported.</p>'}
       </div>
@@ -3824,9 +3830,9 @@ window.openStandupModal = function() {
           const pics = [...(i.androDev || []), ...(i.iosDev || []), ...(i.beDev || []), ...(i.qaDev || [])].join(', ') || 'Unassigned';
           return `
             <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-              <div>
-                <span class="font-mono text-[11px] font-bold text-axis-600 dark:text-axis-400">${escapeHtml(i.jiraKey || '—')}</span>
-                <span class="font-semibold text-slate-800 dark:text-slate-100 ml-1">${escapeHtml(i.name)}</span>
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${i.jiraKey ? renderJiraLink(i.jiraKey) : '<span class="font-mono text-[11px] font-bold text-axis-600 dark:text-axis-400">—</span>'}
+                <span class="font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(i.name)}</span>
               </div>
               <span class="text-[11px] font-medium text-slate-500 shrink-0">PIC: ${escapeHtml(pics)}</span>
             </div>`;
@@ -3859,10 +3865,10 @@ window.copyStandupSummary = async function() {
     `Total Active: ${items.length} | In Progress: ${inProgress.length} | Blockers/Hold: ${blockers.length}`,
     ``,
     `⚠️ *BLOCKERS & HOLD:*`,
-    ...(blockers.length ? blockers.map(b => `• [${b.jiraKey || 'N/A'}] ${b.name} — ${b.notes || b.overallStatus}`) : ['• None']),
+    ...(blockers.length ? blockers.map(b => `• [${extractJiraDisplayKey(b.jiraKey) || 'N/A'}] ${b.name} — ${b.notes || b.overallStatus}`) : ['• None']),
     ``,
     `🚀 *IN PROGRESS:*`,
-    ...inProgress.map(i => `• [${i.jiraKey || 'N/A'}] ${i.name}`)
+    ...inProgress.map(i => `• [${extractJiraDisplayKey(i.jiraKey) || 'N/A'}] ${i.name}`)
   ].join('\n');
 
   try {
@@ -4460,5 +4466,17 @@ export const __test = {
   renderReleaseItemsView: () => renderReleaseItemsView(ctx),
   getFilteredReleaseItems: () => getFilteredReleaseItems(ctx),
   getDefaultNextReleaseVersion,
-  resetReleaseRolloverGuard
+  resetReleaseRolloverGuard,
+  extractJiraDisplayKey,
+  normalizeJiraUrlInput,
+  getJiraUrl,
+  renderJiraLink,
+  renderBacklogKanban,
+  renderFinishedTable: () => renderFinishedTable(ctx),
+  renderStoredItemsModal: () => renderStoredItemsModal(ctx),
+  renderRecentActivity: () => renderRecentActivity(ctx),
+  renderCarryOverPreview: window.renderCarryOverPreview,
+  openStandupModal: window.openStandupModal,
+  copyStandupSummary: window.copyStandupSummary,
+  setActivityLogs: (l) => { activityLogs = l; }
 };

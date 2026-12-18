@@ -5,7 +5,9 @@ import {
   isBlockerItem,
   getInitials,
   formatDateShort,
-  formatSprintDateIndo
+  formatSprintDateIndo,
+  extractJiraDisplayKey,
+  normalizeJiraUrlInput
 } from './utils.js';
 import { DEV_OPTIONS } from './roster.js';
 
@@ -68,7 +70,7 @@ export function renderRecentActivity(ctx) {
               <span class="font-bold text-slate-900 dark:text-white">${escapeHtml(log.actorName || log.actorEmail)}</span>
               <span class="text-slate-600 dark:text-slate-400"> ${escapeHtml(log.detail)}</span>
               ${log.targetName ? ` pada <strong class="text-slate-800 dark:text-slate-100">${escapeHtml(log.targetName)}</strong>` : ''}
-              ${log.targetKey ? ` <span class="font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-axis-50 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300">${escapeHtml(log.targetKey)}</span>` : ''}
+              ${log.targetKey ? ` ${normalizeJiraUrlInput(log.targetKey) ? ctx.renderJiraLink(log.targetKey) : `<span class="font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-axis-50 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300" title="${escapeAttr(log.targetKey)}">${escapeHtml(extractJiraDisplayKey(log.targetKey) || log.targetKey)}</span>`}` : ''}
             </p>
           </div>
         </div>

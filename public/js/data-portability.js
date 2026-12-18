@@ -7,7 +7,8 @@ import {
   getNextOrder,
   parseCsvText,
   mapCsvRowsToBacklogItems,
-  parseWorkspaceBackupJson
+  parseWorkspaceBackupJson,
+  extractJiraDisplayKey
 } from './utils.js';
 import { DEV_OPTIONS, UI_DESIGNER_OPTIONS, applyRosterSettings } from './roster.js';
 
@@ -124,7 +125,7 @@ function updateCsvPreviewUI(ctx) {
     } else {
       tbody.innerHTML = items.slice(0, 8).map(item => `
         <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-          <td class="px-3 py-2 font-mono font-bold text-axis-700 dark:text-axis-300 whitespace-nowrap">${escapeHtml(item.jiraKey || '—')}</td>
+          <td class="px-3 py-2 font-mono font-bold text-axis-700 dark:text-axis-300 whitespace-nowrap" title="${escapeAttr(item.jiraKey || '')}">${escapeHtml(extractJiraDisplayKey(item.jiraKey) || '—')}</td>
           <td class="px-3 py-2 font-medium text-slate-900 dark:text-white max-w-[240px] truncate">${escapeHtml(item.name)}</td>
           <td class="px-3 py-2 whitespace-nowrap text-slate-600 dark:text-slate-300">${escapeHtml(item.category)}</td>
           <td class="px-3 py-2 whitespace-nowrap text-slate-600 dark:text-slate-300">${escapeHtml(item.sprint || '—')}</td>
