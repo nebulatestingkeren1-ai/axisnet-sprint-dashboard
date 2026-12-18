@@ -13,6 +13,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build CSS, syntax check, and run tests
+        run: npm run verify
+
       - name: Check Firebase service account secret
         id: check_secret
         env:
@@ -22,8 +34,21 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "FIREBASE_SERVICE_ACCOUNT_AXISNET_SPRINT_DASHBOARD secret is not set yet. Skipping Firebase Hosting deploy so CI remains green."
+            echo "FIREBASE_SERVICE_ACCOUNT_AXISNET_SPRINT_DASHBOARD secret is not set yet. Skipping Firebase Hosting & Firestore Rules deploy so CI remains green."
           fi
+
+      - name: Deploy Firestore Rules
+        if: steps.check_secret.outputs.configured == 'true'
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_AXISNET_SPRINT_DASHBOARD }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-sa.json
+        run: |
+          printf '%s' "$FIREBASE_SA" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          npx -y firebase-tools@latest deploy --only firestore:rules --project axisnet-sprint-dashboard --non-interactive
+
+      - name: Cleanup Firebase credentials
+        if: always()
+        run: rm -f "${{ runner.temp }}/firebase-sa.json"
 
       - name: Deploy to Firebase Hosting (Live)
         if: steps.check_secret.outputs.configured == 'true'

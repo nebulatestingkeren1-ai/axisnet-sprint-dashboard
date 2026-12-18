@@ -5,8 +5,14 @@
   "description": "AXISNET Sprint & Release Management Dashboard",
   "scripts": {
     "dev": "npx -y serve public -l 4173",
-    "check": "node --check public/app.js && node --check public/brand-doodle.js && node --check public/ui-studio.js",
+    "build:css": "tailwindcss -i ./src/tailwind.input.css -o ./public/tailwind.css --minify",
+    "check": "for f in public/app.js public/brand-doodle.js public/ui-studio.js public/js/*.js; do node --check \"$f\" || exit 1; done",
+    "test": "node --test tests/*.test.mjs",
+    "verify": "npm run build:css && npm run check && npm test",
     "deploy:firebase": "npx -y firebase-tools@latest deploy --only hosting",
     "deploy:rules": "npx -y firebase-tools@latest deploy --only firestore:rules"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17"
   }
 }

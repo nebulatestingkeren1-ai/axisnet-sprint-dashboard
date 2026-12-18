@@ -35,7 +35,7 @@ rules_version = '2';
 //      - name: string (required, 1..500 chars)
 //      - sprint: string (required, 0..100 chars)
 //      - release: string (required, 0..100 chars)
-//      - uiDesigner: string (required, enum: ['N/A', 'Bimbim', 'Insaan', ''])
+//      - uiDesigner: string (required, 0..60 chars)
 //      - jiraKey: string (required, 0..200 chars)
 //      - figma: bool (required)
 //      - figmaUrl: string (optional, empty or http(s) URL, <= 1000 chars)
@@ -106,7 +106,7 @@ rules_version = '2';
 //      - isActive: bool (optional)
 //
 // 8. Collection: settings
-//    Document ID: 'seed_meta' | 'workspace' | 'branding'
+//    Document ID: 'seed_meta' | 'workspace' | 'branding' | 'roster'
 //    Fields ('seed_meta'):
 //      - initialized: bool (required)
 //      - seededAt: int (optional, epoch ms >= 0)
@@ -119,6 +119,13 @@ rules_version = '2';
 //      - doodleMode: string (required, enum: ['auto', 'default', 'new_year', 'imlek', 'valentine', 'ramadan', 'nyepi', 'idul_fitri', 'kartini', 'waisak', 'idul_adha', 'independence', 'batik', 'halloween', 'christmas', 'celebration'])
 //      - doodleCustomNote: string (required, 0..80 chars)
 //      - doodleReducedMotion: bool (required)
+//      - updatedAt: int (required, epoch ms >= 0)
+//    Fields ('roster') [Approved read, AO/Admin write/delete]:
+//      - androDev: list<string> (required, <= 25 items, joined length <= 800 chars)
+//      - iosDev: list<string> (required, <= 25 items, joined length <= 800 chars)
+//      - beDev: list<string> (required, <= 25 items, joined length <= 800 chars)
+//      - qaDev: list<string> (required, <= 25 items, joined length <= 800 chars)
+//      - uiDesigners: list<string> (required, <= 25 items, joined length <= 800 chars)
 //      - updatedAt: int (required, epoch ms >= 0)
 //
 // 9. Collection: presence
@@ -308,6 +315,14 @@ service cloud.firestore {
       return arr is list && isValidStringListBody(arr);
     }
 
+    // Validate roster list of strings (type-safe per element, count <= 25, joined length <= 800)
+    function isValidRosterList(listVal) {
+      return listVal is list
+        && listVal.size() <= 25
+        && listVal.join(',').size() <= 800
+        && listVal.concat(['_']).join('\u001f').split('\u001f') == listVal.concat(['_']);
+    }
+
     // ------------------------------------------------------------------------
     // Domain Validators
     // ------------------------------------------------------------------------
@@ -356,7 +371,7 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 500
         && data.sprint is string && data.sprint.size() <= 100
         && data.release is string && data.release.size() <= 100
-        && data.uiDesigner in ['N/A', 'Bimbim', 'Insaan', '']
+        && data.uiDesigner is string && data.uiDesigner.size() <= 60
         && data.jiraKey is string && data.jiraKey.size() <= 200
         && data.figma is bool
         && (!('figmaUrl' in data) || (data.figmaUrl is string && data.figmaUrl.size() <= 1000 && (data.figmaUrl == '' || data.figmaUrl.matches("^https?://.+"))))
@@ -548,6 +563,21 @@ service cloud.firestore {
         ]
         && isValidString(data.doodleCustomNote, 0, 80)
         && data.doodleReducedMotion is bool
+        && isValidEpochMs(data.updatedAt);
+    }
+
+    function isValidRosterSettings(data) {
+      return hasOnlyAllowedFields(data, [
+          'androDev', 'iosDev', 'beDev', 'qaDev', 'uiDesigners', 'updatedAt'
+        ])
+        && hasRequiredFields(data, [
+          'androDev', 'iosDev', 'beDev', 'qaDev', 'uiDesigners', 'updatedAt'
+        ])
+        && isValidRosterList(data.androDev)
+        && isValidRosterList(data.iosDev)
+        && isValidRosterList(data.beDev)
+        && isValidRosterList(data.qaDev)
+        && isValidRosterList(data.uiDesigners)
         && isValidEpochMs(data.updatedAt);
     }
 
@@ -759,16 +789,18 @@ service cloud.firestore {
         allow delete: if isAoOrAdmin();
       }
 
-      // Workspace, Seed & Global Branding Settings ('seed_meta', 'workspace', 'branding')
+      // Workspace, Seed, Global Branding & Team Roster Settings ('seed_meta', 'workspace', 'branding', 'roster')
       // Note: 'branding' allows exact-doc public `get` (zero PII) so login/pending/approved
       // screens immediately show global theme & logo; writable/deletable only by isAdmin().
+      // 'roster' allows Approved read and AO/Admin write/delete.
       match /settings/{id} {
         allow get: if id == 'branding' || isApproved();
         allow list: if isApproved();
         allow create, update: if (id == 'branding' && isAdmin() && isValidBrandingSettings(request.resource.data))
+          || (id == 'roster' && isAoOrAdmin() && isValidRosterSettings(request.resource.data))
           || (id in ['seed_meta', 'workspace'] && isAoOrAdmin() && isValidSettings(id, request.resource.data));
         allow delete: if (id == 'branding' && isAdmin())
-          || (id in ['seed_meta', 'workspace'] && isAoOrAdmin());
+          || (id in ['seed_meta', 'workspace', 'roster'] && isAoOrAdmin());
       }
 
       // Admin-only Notification & Integration Settings ('email_notifications')

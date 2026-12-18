@@ -1,21 +1,15 @@
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
-  getAuth,
+  auth,
+  db,
+  colRef,
+  docRef,
   GoogleAuthProvider,
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   updateProfile,
   sendPasswordResetEmail,
-  signOut
-} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import {
-  getFirestore,
-  initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
-  collection,
-  doc,
+  signOut,
   getDoc,
   getDocFromServer,
   getDocs,
@@ -28,251 +22,87 @@ import {
   query,
   orderBy,
   limit
-} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+} from './js/firebase.js';
+import {
+  INITIAL_SPRINTS,
+  INITIAL_RELEASE_VERSIONS,
+  INITIAL_BACKLOG,
+  INITIAL_FINISHED
+} from './js/seed-data.js';
+import {
+  cloneData,
+  escapeHtml,
+  escapeAttr,
+  formatLocalIsoDate,
+  getNextOrder,
+  isBlockerItem,
+  sanitizeDocId,
+  sanitizeHttpUrl,
+  normalizeFigmaUrlInput,
+  isFigmaNeeded,
+  compareNaturalDesc,
+  withTimeout,
+  getDeviceInfo,
+  getInitials,
+  formatDateShort,
+  formatSprintDateIndo,
+  getRemainingDays,
+  formatDsDateStamp,
+  normalizeRole,
+  getRoleLabel
+} from './js/utils.js';
+import {
+  DEV_OPTIONS,
+  UI_DESIGNER_OPTIONS,
+  applyRosterSettings,
+  resetLocalRosterToDefaults,
+  populateUiDesignerSelect,
+  initRosterModule
+} from './js/roster.js';
+import {
+  buildWorkspaceBackupObject,
+  initDataPortabilityModule
+} from './js/data-portability.js';
+import {
+  BASE_DOCUMENT_TITLE,
+  updateBrowserTabTitle,
+  renderEmailNotifSettingsForm,
+  sendApprovalEmailNotification,
+  initAdminModule
+} from './js/admin.js';
+import {
+  renderDashboard,
+  renderRecentActivity,
+  renderReleaseReadiness,
+  getItemTotalPts,
+  hasAssignedDevelopers,
+  destroyDashboardCharts,
+  initDashboardModule
+} from './js/dashboard.js';
+import {
+  renderFinishedTable,
+  renderStoredItemsModal,
+  initDeployModule
+} from './js/deploy.js';
+import {
+  updateNextReleaseBanner,
+  getFilteredReleaseItems,
+  renderReleaseItemsView,
+  renderReleaseVersionModalList,
+  initReleasesModule
+} from './js/releases.js';
+import { parseCsvText, mapCsvRowsToBacklogItems, parseWorkspaceBackupJson } from './js/utils.js';
 
 // =========================================================================
-// 1. FIREBASE CONFIG & CONSTANTS
+// 1. CONSTANTS & APPLICATION STATE
 // =========================================================================
-const MANUAL_FIREBASE_CONFIG = {
-  apiKey: "AIzaSyBmOqAnBS05VHx1NslW_C4o6M8jtG7Y3vM",
-  authDomain: "axisnet-sprint-dashboard.firebaseapp.com",
-  projectId: "axisnet-sprint-dashboard",
-  storageBucket: "axisnet-sprint-dashboard.firebasestorage.app",
-  messagingSenderId: "848742425254",
-  appId: "1:848742425254:web:aee647833bf9d510a5ca67",
-  measurementId: "G-X85M72MPXN"
-};
-
-const APP_NAMESPACE = 'axisnet-dashboard';
 const SESSION_KEY = 'axisnet_dashboard_session_v2';
 const VIEW_STATE_KEY = 'axisnet_dashboard_view_state_v1';
 const SESSION_DURATION_MS = 60 * 24 * 60 * 60 * 1000; // 60 days
 const EMPTY_AVATAR_SRC = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E";
 
-let app = null;
-let auth = null;
-let db = null;
 let firebaseUser = null;
 
-try {
-  app = initializeApp(MANUAL_FIREBASE_CONFIG);
-  auth = getAuth(app);
-  try {
-    db = initializeFirestore(app, {
-      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-    });
-  } catch (cacheErr) {
-    db = getFirestore(app);
-  }
-} catch (initErr) {
-  console.error('Firebase init error:', initErr);
-}
-
-const colRef = (name) => collection(db, 'artifacts', APP_NAMESPACE, 'public', 'data', name);
-const docRef = (name, id) => doc(db, 'artifacts', APP_NAMESPACE, 'public', 'data', name, id);
-
-// =========================================================================
-// 2. DEVELOPER ROSTER, UI DESIGNERS & INITIAL SEED DATA
-// =========================================================================
-const DEV_OPTIONS = {
-  androDev: { label: 'Android Developers', choices: ['Ilham', 'Taufik', 'Rofy'] },
-  iosDev: { label: 'iOS Developers', choices: ['Marcel', 'Endang'] },
-  beDev: { label: 'Backend (BE) Developers', choices: ['Hari', 'Riyad', 'Kiki', 'Adiv', 'Fahmi'] },
-  qaDev: { label: 'QA Engineers', choices: ['Faiz', 'Syifa', 'Dewi', 'Robby', 'Aurell'] }
-};
-
-const UI_DESIGNER_OPTIONS = ['Bimbim', 'Insaan', 'N/A'];
-
-const INITIAL_SPRINTS = [
-  { id: 'Sprint 119', name: 'Sprint 119', startDate: '2026-12-07', endDate: '2026-12-18', isActive: true },
-  { id: 'Sprint 118', name: 'Sprint 118', startDate: '2026-11-23', endDate: '2026-12-04', isActive: false },
-  { id: 'Sprint 117', name: 'Sprint 117', startDate: '2026-11-09', endDate: '2026-11-20', isActive: false },
-  { id: 'Sprint 116', name: 'Sprint 116', startDate: '2026-10-26', endDate: '2026-11-06', isActive: false },
-  { id: 'Sprint 115', name: 'Sprint 115', startDate: '2026-10-12', endDate: '2026-10-23', isActive: false },
-  { id: 'Sprint 114', name: 'Sprint 114', startDate: '2026-09-28', endDate: '2026-10-09', isActive: false }
-];
-
-const INITIAL_RELEASE_VERSIONS = [
-  { id: 'v.11.4', version: 'v.11.4', targetMonth: 'January 2027', isNextRelease: true },
-  { id: 'v.11.3', version: 'v.11.3', targetMonth: 'December 2026', isNextRelease: false },
-  { id: 'v.11.2', version: 'v.11.2', targetMonth: 'November 2026', isNextRelease: false },
-  { id: 'v.11.1', version: 'v.11.1', targetMonth: 'October 2026', isNextRelease: false }
-];
-
-const INITIAL_BACKLOG = [
-  {
-    id: 'b1', order: 1,
-    name: '[BE] Implementation alifetime CLM to benefit seru and contextual information',
-    sprint: 'Sprint 116', release: 'v.11.2', uiDesigner: 'N/A', jiraKey: 'NSA-52692', figma: false, category: 'Bugfix',
-    androPts: 0, androDev: [], androStatus: 'N/A',
-    iosPts: 0, iosDev: [], iosStatus: 'N/A',
-    bePts: 0, beDev: ['Hari', 'Adiv'], beStatus: 'Done',
-    qaPts: 0, qaDev: ['Dewi', 'Syifa'], qaStatus: 'In Progress',
-    overallStatus: 'In Progress', notes: 'nunggu new clm nya naik'
-  },
-  {
-    id: 'b2', order: 2,
-    name: 'Revamp Lifestyle Page - Restructuring Category',
-    sprint: 'Sprint 118', release: 'v.11.2', uiDesigner: 'Bimbim', jiraKey: 'NSA-54271', figma: true, category: 'New Feature',
-    androPts: 0, androDev: [], androStatus: 'N/A',
-    iosPts: 0, iosDev: [], iosStatus: 'N/A',
-    bePts: 0, beDev: [], beStatus: 'N/A',
-    qaPts: 0, qaDev: [], qaStatus: 'N/A',
-    overallStatus: 'Hold', notes: 'Waiting email konfirmasi dari mas eka'
-  },
-  {
-    id: 'b3', order: 3,
-    name: 'IOU Data Loan - Phase 2',
-    sprint: 'Sprint 118', release: 'v.11.2', uiDesigner: 'Bimbim', jiraKey: 'NSA-52540', figma: true, category: 'New Feature',
-    androPts: 8, androDev: ['Taufik'], androStatus: 'Done',
-    iosPts: 8, iosDev: ['Endang'], iosStatus: 'Done',
-    bePts: 8, beDev: ['Riyad', 'Kiki'], beStatus: 'Done',
-    qaPts: 5, qaDev: ['Dewi', 'Robby'], qaStatus: 'In Progress',
-    overallStatus: 'In Progress', notes: ''
-  },
-  {
-    id: 'b4', order: 4,
-    name: '[BE] Implementation new goutils (Security Update HMAC Handshake Time Zone to UTC 0 to Services Axisnet, unmask request body, fixing firebase monitoring, improvement performance goutil)',
-    sprint: 'Sprint 118', release: 'v.11.2', uiDesigner: 'N/A', jiraKey: 'NSA-52691', figma: false, category: 'Tech Debt',
-    androPts: 0, androDev: [], androStatus: 'N/A',
-    iosPts: 0, iosDev: [], iosStatus: 'N/A',
-    bePts: 0, beDev: ['Fahmi'], beStatus: 'In Progress',
-    qaPts: 0, qaDev: [], qaStatus: 'Waiting',
-    overallStatus: 'In Progress', notes: 'Phase 2 PIC Fahmi\n- new-access (Done)\n- digital-voucher (Done)\n- flashwar (Done)\n- user (in progress)'
-  },
-  {
-    id: 'b5', order: 5,
-    name: '[BE] Fixing SonarQube (Phase 1)',
-    sprint: 'Sprint 114', release: 'v.11.2', uiDesigner: 'N/A', jiraKey: 'NSA-51611', figma: false, category: 'Tech Debt',
-    androPts: 0, androDev: [], androStatus: 'N/A',
-    iosPts: 0, iosDev: [], iosStatus: 'N/A',
-    bePts: 0, beDev: ['Hari', 'Riyad', 'Kiki', 'Adiv'], beStatus: 'Done',
-    qaPts: 0, qaDev: ['Dewi'], qaStatus: 'In Progress',
-    overallStatus: 'In Progress', notes: 'TLS phase 1:\n1. pl-iou -> bss done\n2. balance -> done\n3. new-quota -> done\n4. profile -> done'
-  },
-  {
-    id: 'b6', order: 6,
-    name: '[BE] Fixing SonarQube (Phase 2)',
-    sprint: 'Sprint 114', release: 'v.11.3', uiDesigner: 'N/A', jiraKey: 'NSA-51611', figma: false, category: 'Tech Debt',
-    androPts: 0, androDev: [], androStatus: 'N/A',
-    iosPts: 0, iosDev: [], iosStatus: 'N/A',
-    bePts: 0, beDev: ['Hari', 'Riyad', 'Kiki'], beStatus: 'In Progress',
-    qaPts: 0, qaDev: ['Dewi'], qaStatus: 'Waiting',
-    overallStatus: 'In Progress', notes: 'Phase 2:\n1. Flash War (done)\n2. user (done)\n3. New Access (In Progress)\n4. Digital Voucher (done)'
-  },
-  {
-    id: 'b7', order: 7,
-    name: 'Support DXP TNPS',
-    sprint: 'Sprint 118', release: '', uiDesigner: 'N/A', jiraKey: '', figma: false, category: 'Tech Debt',
-    androPts: 0, androDev: ['Ilham'], androStatus: 'In Progress',
-    iosPts: 0, iosDev: ['Marcel'], iosStatus: 'In Progress',
-    bePts: 0, beDev: [], beStatus: 'N/A',
-    qaPts: 0, qaDev: [], qaStatus: 'N/A',
-    overallStatus: 'In Progress', notes: ''
-  },
-  {
-    id: 'b8', order: 8,
-    name: 'Improvement Chips in Hanya Untukmu Homepage (iOS)',
-    sprint: 'Sprint 119', release: 'v.11.2', uiDesigner: 'Bimbim', jiraKey: 'NSA-54676', figma: false, category: 'New Feature',
-    androPts: 0, androDev: [], androStatus: 'N/A',
-    iosPts: 0, iosDev: ['Endang'], iosStatus: 'To Do',
-    bePts: 0, beDev: [], beStatus: 'N/A',
-    qaPts: 0, qaDev: [], qaStatus: 'N/A',
-    overallStatus: 'To Do', notes: 'Regression Release'
-  },
-  {
-    id: 'b9', order: 9,
-    name: 'Add Surprize Widget & Contextual Info',
-    sprint: 'Sprint 119', release: 'v.11.2', uiDesigner: 'Bimbim', jiraKey: 'NSA-54672', figma: false, category: 'New Feature',
-    androPts: 0, androDev: [], androStatus: 'N/A',
-    iosPts: 0, iosDev: [], iosStatus: 'N/A',
-    bePts: 0, beDev: ['Adiv'], beStatus: 'In Progress',
-    qaPts: 0, qaDev: ['Robby'], qaStatus: 'Waiting',
-    overallStatus: 'In Progress', notes: 'Waiting design dari bim - 29/30 Oct'
-  },
-  {
-    id: 'b10', order: 10,
-    name: 'Improvement Capability Redirection Widget (Gemini Widget Enhancement)',
-    sprint: 'Sprint 119', release: 'v.11.2', uiDesigner: 'Insaan', jiraKey: 'NSA-54702', figma: false, category: 'Improvement',
-    androPts: 0, androDev: ['Taufik'], androStatus: 'In Progress',
-    iosPts: 0, iosDev: ['Endang'], iosStatus: 'Selftest',
-    bePts: 0, beDev: ['Adiv'], beStatus: 'In Progress',
-    qaPts: 0, qaDev: ['Faiz', 'Aurell'], qaStatus: 'Waiting',
-    overallStatus: 'In Progress', notes: ''
-  },
-  {
-    id: 'b11', order: 11,
-    name: 'Update SDK & Logic Mini Games',
-    sprint: 'Sprint 119', release: 'v.11.2', uiDesigner: 'N/A', jiraKey: 'NSA-54708', figma: false, category: 'Improvement',
-    androPts: 0, androDev: ['Rofy'], androStatus: 'In Progress',
-    iosPts: 0, iosDev: ['Marcel'], iosStatus: 'In Progress',
-    bePts: 0, beDev: [], beStatus: 'N/A',
-    qaPts: 0, qaDev: ['Syifa'], qaStatus: 'Waiting',
-    overallStatus: 'In Progress', notes: ''
-  },
-  {
-    id: 'b12', order: 12,
-    name: 'Suka Suka Add On Improvement',
-    sprint: 'Sprint 119', release: 'v.11.2', uiDesigner: 'Bimbim', jiraKey: 'NSA-54705', figma: true, category: 'New Feature',
-    androPts: 0, androDev: ['Ilham'], androStatus: 'In Progress',
-    iosPts: 0, iosDev: ['Marcel'], iosStatus: 'To Do',
-    bePts: 0, beDev: ['Hari'], beStatus: 'Done',
-    qaPts: 0, qaDev: ['Dewi'], qaStatus: 'Waiting',
-    overallStatus: 'To Do', notes: ''
-  },
-  {
-    id: 'b13', order: 13,
-    name: '[BE] Catur Dayung BSS',
-    sprint: 'Sprint 119', release: 'v.11.2', uiDesigner: 'N/A', jiraKey: 'NSA-54709', figma: false, category: 'Uncategorized',
-    androPts: 0, androDev: [], androStatus: 'N/A',
-    iosPts: 0, iosDev: [], iosStatus: 'N/A',
-    bePts: 0, beDev: ['Riyad'], beStatus: 'Done',
-    qaPts: 0, qaDev: ['Faiz', 'Syifa', 'Dewi', 'Robby', 'Aurell'], qaStatus: 'To Do',
-    overallStatus: 'In Progress', notes: ''
-  },
-  {
-    id: 'b14', order: 14,
-    name: 'Improvement Transfer Kuota',
-    sprint: 'Sprint 119', release: 'v.11.2', uiDesigner: 'N/A', jiraKey: 'NSA-54712', figma: false, category: 'Uncategorized',
-    androPts: 0, androDev: [], androStatus: 'N/A',
-    iosPts: 0, iosDev: [], iosStatus: 'N/A',
-    bePts: 0, beDev: ['Riyad'], beStatus: 'Done',
-    qaPts: 0, qaDev: ['Aurell'], qaStatus: 'In Progress',
-    overallStatus: 'In Progress', notes: ''
-  },
-  {
-    id: 'b15', order: 15,
-    name: 'Optimize Api Inqury for Gifting mccm',
-    sprint: 'Sprint 119', release: 'v.11.2', uiDesigner: 'N/A', jiraKey: 'NSA-54714', figma: false, category: 'Uncategorized',
-    androPts: 0, androDev: [], androStatus: 'N/A',
-    iosPts: 0, iosDev: [], iosStatus: 'N/A',
-    bePts: 0, beDev: ['Hari'], beStatus: 'Done',
-    qaPts: 0, qaDev: ['Faiz'], qaStatus: 'To Do',
-    overallStatus: 'In Progress', notes: ''
-  }
-];
-
-const INITIAL_FINISHED = [
-  { id: 'f1', order: 1, name: 'Disney+ Multiple Purchase Error Message', sprint: 'Sprint 117', release: 'v.11.2', jiraKey: 'NSA-53872', deploymentStatus: 'Waiting', deploymentDate: '2026-11-05', pentestStatus: 'Done' },
-  { id: 'f2', order: 2, name: 'Security Update HMAC Handshake Time Zone to UTC 0', sprint: 'Sprint 114', release: 'v.11.2', jiraKey: 'NSA-51314', deploymentStatus: 'Waiting', deploymentDate: '', pentestStatus: 'Done' },
-  { id: 'f3', order: 3, name: 'Integration iwhalecloud DXP SDK', sprint: 'Sprint 112', release: 'v.11.2', jiraKey: 'NSA-49808', deploymentStatus: 'Waiting', deploymentDate: '2026-11-17', pentestStatus: 'Waiting' },
-  { id: 'f4', order: 4, name: 'Migrasi Loyalty CLM', sprint: 'Sprint 114', release: 'v.11.2', jiraKey: 'NSA-51707', deploymentStatus: 'Waiting', deploymentDate: '2026-11-17', pentestStatus: 'Waiting' },
-  { id: 'f5', order: 5, name: '[BE] IOU Pulsa - New CLM', sprint: 'Sprint 116', release: 'v.11.2', jiraKey: 'NSA-52340', deploymentStatus: 'Waiting', deploymentDate: '2026-11-17', pentestStatus: 'Waiting' },
-  { id: 'f6', order: 6, name: '[BE] Campaign - New CLM', sprint: 'Sprint 116', release: 'v.11.2', jiraKey: 'NSA-52341', deploymentStatus: 'Waiting', deploymentDate: '2026-11-17', pentestStatus: 'Waiting' },
-  { id: 'f7', order: 7, name: '[BE] BYOP - New CLM', sprint: 'Sprint 116', release: 'v.11.2', jiraKey: 'NSA-52339', deploymentStatus: 'Waiting', deploymentDate: '2026-11-17', pentestStatus: 'Waiting' },
-  { id: 'f8', order: 8, name: 'Inbox Notification – New CLM', sprint: 'Sprint 116', release: 'v.11.2', jiraKey: 'NSA-52342', deploymentStatus: 'Waiting', deploymentDate: '2026-11-17', pentestStatus: 'Waiting' },
-  { id: 'f9', order: 9, name: '[BE] IOU Data - New CLM - Phase 1', sprint: 'Sprint 117', release: 'v.11.2', jiraKey: 'NSA-53885', deploymentStatus: 'Waiting', deploymentDate: '2026-11-17', pentestStatus: 'Waiting' },
-  { id: 'f10', order: 10, name: 'PDS Cloud Storage Free Plan', sprint: 'Sprint 117', release: 'v.11.2', jiraKey: 'NSA-53871', deploymentStatus: 'Waiting', deploymentDate: '2026-11-17', pentestStatus: 'Waiting' },
-  { id: 'f11', order: 11, name: 'Implement trigger for update version', sprint: 'Sprint 118', release: 'v.11.2', jiraKey: 'NSA-54294', deploymentStatus: 'Done', deploymentDate: '2026-10-27', pentestStatus: 'Done' },
-  { id: 'f12', order: 12, name: 'Add Configurable ON/OFF SDK Init', sprint: 'Sprint 117', release: 'v.11.1', jiraKey: 'NSA-54090', deploymentStatus: 'Regression Release', deploymentDate: '2026-10-29', pentestStatus: 'No Need' },
-  { id: 'f13', order: 13, name: '[BE] Implementation new goutils (HMAC UTC 0 & performance)', sprint: 'Sprint 118', release: 'v.11.2', jiraKey: 'NSA-52691', deploymentStatus: 'Waiting', deploymentDate: '', pentestStatus: 'Waiting' },
-  { id: 'f14', order: 14, name: '[AXISNET] Deep Link Enhancement', sprint: 'Sprint 117', release: 'v.11.2', jiraKey: 'NSA-52562', deploymentStatus: 'Regression Release', deploymentDate: '2026-11-17', pentestStatus: 'No Need' },
-  { id: 'f15', order: 15, name: 'Alifetime Landing Page (Profile)', sprint: 'Sprint 115', release: 'v.11.2', jiraKey: 'NSA-51015', deploymentStatus: 'Waiting', deploymentDate: '', pentestStatus: 'Waiting' }
-];
-
-// =========================================================================
-// 3. APPLICATION STATE & CORE HELPERS
-// =========================================================================
 function readViewState() {
   try {
     const raw = localStorage.getItem(VIEW_STATE_KEY);
@@ -306,12 +136,12 @@ let globalSprint = initialViewState.globalSprint || 'ALL';
 let globalRelease = initialViewState.globalRelease || 'ALL';
 let dashboardInitialized = false;
 
-let backlogItems = JSON.parse(JSON.stringify(INITIAL_BACKLOG));
-let deployItems = JSON.parse(JSON.stringify(INITIAL_FINISHED));
+let backlogItems = cloneData(INITIAL_BACKLOG);
+let deployItems = cloneData(INITIAL_FINISHED);
 let storedDeployItems = [];
 let releaseItems = [];
-let releaseVersions = JSON.parse(JSON.stringify(INITIAL_RELEASE_VERSIONS));
-let sprintSchedules = JSON.parse(JSON.stringify(INITIAL_SPRINTS));
+let releaseVersions = cloneData(INITIAL_RELEASE_VERSIONS);
+let sprintSchedules = cloneData(INITIAL_SPRINTS);
 let allUsers = [];
 let liveVisitors = [];
 let loginLogs = [];
@@ -337,6 +167,7 @@ let unsubPresence = null;
 let unsubLogs = null;
 let unsubActivityLogs = null;
 let unsubSettings = null;
+let unsubRosterSettings = null;
 let unsubEmailSettings = null;
 let unsubUserWatch = null;
 let unsubGlobalBranding = null;
@@ -371,8 +202,6 @@ let emailNotifSettings = defaultEmailNotifSettings();
 
 let presenceInterval = null;
 let presenceRefreshInterval = null;
-let categoryChartInstance = null;
-let statusChartInstance = null;
 let syncSavedTimeout = null;
 const noteTimers = {};
 const releaseNoteTimers = {};
@@ -388,16 +217,13 @@ let releasesLoaded = false;
 let activePicker = null;
 let prevPendingCount = null;
 
-function cloneData(obj) {
-  return JSON.parse(JSON.stringify(obj));
-}
-
-function formatLocalIsoDate(date = new Date()) {
-  const d = date instanceof Date ? date : new Date(date);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+function clearPendingNotesAndTimers() {
+  Object.keys(noteTimers).forEach(k => { clearTimeout(noteTimers[k]); delete noteTimers[k]; });
+  Object.keys(releaseNoteTimers).forEach(k => { clearTimeout(releaseNoteTimers[k]); delete releaseNoteTimers[k]; });
+  Object.keys(pendingNotesDraft).forEach(k => delete pendingNotesDraft[k]);
+  Object.keys(pendingReleaseNotesDraft).forEach(k => delete pendingReleaseNotesDraft[k]);
+  Object.keys(lastSavedNotes).forEach(k => delete lastSavedNotes[k]);
+  Object.keys(lastSavedReleaseNotes).forEach(k => delete lastSavedReleaseNotes[k]);
 }
 
 async function commitBatchedOps(ops, chunkSize = 450) {
@@ -419,97 +245,9 @@ async function commitBatchedOps(ops, chunkSize = 450) {
   }
 }
 
-function getNextOrder(items) {
-  return Math.max(0, ...items.map(i => Number(i.order) || 0)) + 1;
-}
-
-function isBlockerItem(item) {
-  if (!item) return false;
-  return item.overallStatus === 'Hold' || Boolean(item.notes && /waiting|nunggu|blocker|hold/i.test(item.notes));
-}
-
-function sanitizeDocId(raw) {
-  return String(raw || '').trim().replace(/[\/#?[\]]+/g, '_').slice(0, 120) || `doc_${Date.now()}`;
-}
-
-function sanitizeHttpUrl(url) {
-  const val = String(url || '').trim();
-  if (!val) return '';
-  if (/^https?:\/\//i.test(val)) return val;
-  return '';
-}
-
-function compareNaturalDesc(a, b) {
-  return String(b || '').localeCompare(String(a || ''), undefined, { numeric: true, sensitivity: 'base' });
-}
-
-function withTimeout(promise, ms, timeoutMessage = 'Request timed out.') {
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => setTimeout(() => reject(new Error(timeoutMessage)), ms))
-  ]);
-}
-
-function getDeviceInfo() {
-  const ua = navigator.userAgent || '';
-  if (/Android/i.test(ua)) return 'Android Browser';
-  if (/iPhone|iPad|iPod/i.test(ua)) return 'iOS Safari';
-  if (/Mac/i.test(ua)) return 'macOS Browser';
-  if (/Windows/i.test(ua)) return 'Windows Browser';
-  if (/Linux/i.test(ua)) return 'Linux Browser';
-  return 'Web Browser';
-}
-
-function getInitials(name) {
-  const clean = String(name || 'U').trim();
-  if (!clean) return 'U';
-  const parts = clean.split(/[\s@._-]+/).filter(Boolean);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  return clean.slice(0, 2).toUpperCase();
-}
-
-function formatDateShort(ts) {
-  if (!ts) return '-';
-  const d = new Date(ts);
-  if (Number.isNaN(d.getTime())) return '-';
-  return d.toLocaleString('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
-}
-
-function formatSprintDateIndo(dateStr) {
-  if (!dateStr) return '-';
-  const d = new Date(dateStr + 'T00:00:00');
-  if (Number.isNaN(d.getTime())) return dateStr;
-  return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-}
-
-function getRemainingDays(expiresAt) {
-  if (!expiresAt) return 0;
-  const diff = expiresAt - Date.now();
-  return Math.max(0, Math.ceil(diff / (24 * 60 * 60 * 1000)));
-}
-
 // Role & Permission Guards (Admin / AO / Dev)
-function normalizeRole(role) {
-  const r = String(role || 'dev').toLowerCase().trim();
-  if (r === 'admin' || r === 'ao' || r === 'dev') return r;
-  return 'dev';
-}
-
 function getUserRole() {
   return normalizeRole(currentUserProfile?.role || 'dev');
-}
-
-function getRoleLabel(role) {
-  const r = normalizeRole(role);
-  if (r === 'admin') return 'Admin (PM)';
-  if (r === 'ao') return 'AO';
-  return 'Dev';
 }
 
 function isAdmin() {
@@ -595,19 +333,6 @@ function renderJiraLink(jiraKey, extraClass = '') {
     <span>${escapeHtml(key)}</span>
     <i data-lucide="external-link" class="w-2.5 h-2.5 opacity-75"></i>
   </a>`;
-}
-
-function normalizeFigmaUrlInput(raw) {
-  const val = String(raw || '').trim();
-  if (!val) return '';
-  if (!/^[a-z][a-z0-9+.-]*:/i.test(val) && /^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[\/?#].*)?$/i.test(val)) {
-    return sanitizeHttpUrl(`https://${val}`);
-  }
-  return sanitizeHttpUrl(val);
-}
-
-function isFigmaNeeded(item) {
-  return Boolean(item?.figma) || Boolean(sanitizeHttpUrl(item?.figmaUrl));
 }
 
 function renderFigmaBadge(item) {
@@ -860,8 +585,13 @@ function showScreen(name) {
   if (name !== 'app') {
     window.closeUiStudioPopover?.();
     window.closeBrandDoodlePopover?.();
+    window.closeRosterSettingsModal?.();
+    window.closeWorkspaceBackupModal?.();
+    window.closeImportCsvModal?.();
     document.getElementById('uiStudioBtn')?.classList.add('hidden');
     document.getElementById('brandDoodleProfileBtn')?.classList.add('hidden');
+    document.getElementById('openWorkspaceBackupBtn')?.classList.add('hidden');
+    updateBrowserTabTitle(0, false);
   }
   safeCreateIcons();
 }
@@ -1570,6 +1300,7 @@ function stopAdminListeners() {
   if (unsubUsers) { unsubUsers(); unsubUsers = null; }
   if (unsubLogs) { unsubLogs(); unsubLogs = null; }
   if (unsubEmailSettings) { unsubEmailSettings(); unsubEmailSettings = null; }
+  updateBrowserTabTitle(0, false);
 }
 
 function teardownDashboardListeners() {
@@ -1583,16 +1314,14 @@ function teardownDashboardListeners() {
   if (unsubPresence) { unsubPresence(); unsubPresence = null; }
   if (unsubActivityLogs) { unsubActivityLogs(); unsubActivityLogs = null; }
   if (unsubSettings) { unsubSettings(); unsubSettings = null; }
+  if (unsubRosterSettings) { unsubRosterSettings(); unsubRosterSettings = null; }
+  resetLocalRosterToDefaults();
+  destroyDashboardCharts();
   if (presenceInterval) { clearInterval(presenceInterval); presenceInterval = null; }
   if (presenceRefreshInterval) { clearInterval(presenceRefreshInterval); presenceRefreshInterval = null; }
   if (syncSavedTimeout) { clearTimeout(syncSavedTimeout); syncSavedTimeout = null; }
 
-  Object.keys(noteTimers).forEach(k => { clearTimeout(noteTimers[k]); delete noteTimers[k]; });
-  Object.keys(releaseNoteTimers).forEach(k => { clearTimeout(releaseNoteTimers[k]); delete releaseNoteTimers[k]; });
-  Object.keys(pendingNotesDraft).forEach(k => delete pendingNotesDraft[k]);
-  Object.keys(pendingReleaseNotesDraft).forEach(k => delete pendingReleaseNotesDraft[k]);
-  Object.keys(lastSavedNotes).forEach(k => delete lastSavedNotes[k]);
-  Object.keys(lastSavedReleaseNotes).forEach(k => delete lastSavedReleaseNotes[k]);
+  clearPendingNotesAndTimers();
 
   allUsers = [];
   loginLogs = [];
@@ -1634,8 +1363,13 @@ window.handleLogout = async function() {
   if (pp) pp.classList.add('hidden');
   window.closeUiStudioPopover?.();
   window.closeBrandDoodlePopover?.();
+  window.closeRosterSettingsModal?.();
+  window.closeWorkspaceBackupModal?.();
+  window.closeImportCsvModal?.();
   document.getElementById('uiStudioBtn')?.classList.add('hidden');
   document.getElementById('brandDoodleProfileBtn')?.classList.add('hidden');
+  document.getElementById('openWorkspaceBackupBtn')?.classList.add('hidden');
+  updateBrowserTabTitle(0, false);
   showAuthAlert('');
   showAuthError('');
   showAuthInfo('');
@@ -1717,7 +1451,7 @@ function startAdminListeners() {
       showToast(`🔔 Ada ${pendingCount} akun baru menunggu approval!`);
     }
     prevPendingCount = pendingCount;
-    updateAdminBadgesAndLists();
+    window.updateAdminBadgesAndLists?.();
   }, (err) => console.error('Users listener error:', err));
 
   if (unsubLogs) unsubLogs();
@@ -1725,7 +1459,7 @@ function startAdminListeners() {
     loginLogs = snap.docs
       .map(d => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-    if (activeTab === 'accounts') renderLoginLogs();
+    if (activeTab === 'accounts') window.renderLoginLogs?.();
   }, (err) => console.error('Logs listener error:', err));
 
   if (unsubEmailSettings) unsubEmailSettings();
@@ -1733,7 +1467,7 @@ function startAdminListeners() {
     emailNotifSettings = snap.exists()
       ? { ...defaultEmailNotifSettings(), ...snap.data() }
       : defaultEmailNotifSettings();
-    renderEmailNotifSettingsForm();
+    renderEmailNotifSettingsForm(ctx);
   }, (err) => console.error('Email settings listener error:', err));
 }
 
@@ -1771,7 +1505,7 @@ function startRealtimeListeners() {
     updateTabBadges();
     const modal = document.getElementById('storedItemsModal');
     if (modal && !modal.classList.contains('hidden')) {
-      renderStoredItemsModal();
+      renderStoredItemsModal(ctx);
     }
   }, (err) => console.error('Stored deploy listener error:', err));
 
@@ -1789,7 +1523,7 @@ function startRealtimeListeners() {
       })
       .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
     updateTabBadges();
-    renderReleaseItemsView();
+    renderReleaseItemsView(ctx);
   }, (err) => console.error('Release items listener error:', err));
 
   if (unsubReleaseVersions) unsubReleaseVersions();
@@ -1798,11 +1532,11 @@ function startRealtimeListeners() {
     releaseVersions = snap.docs
       .map(d => ({ id: d.id, ...d.data() }))
       .sort((a, b) => compareNaturalDesc(a.version, b.version));
-    updateNextReleaseBanner();
+    updateNextReleaseBanner(ctx);
     populateGlobalFilters();
-    renderReleaseItemsView();
-    renderReleaseVersionModalList();
-    if (activeTab === 'dashboard') renderReleaseReadiness(getFilteredFinished());
+    renderReleaseItemsView(ctx);
+    renderReleaseVersionModalList(ctx);
+    if (activeTab === 'dashboard') renderReleaseReadiness(getFilteredFinished(), ctx);
   }, (err) => console.error('Release versions listener error:', err));
 
   if (unsubSprints) unsubSprints();
@@ -1831,7 +1565,7 @@ function startRealtimeListeners() {
     activityLogs = snap.docs
       .map(d => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-    if (activeTab === 'dashboard') renderRecentActivity();
+    if (activeTab === 'dashboard') renderRecentActivity(ctx);
   }, (err) => console.error('Activity logs listener error:', err));
 
   if (unsubSettings) unsubSettings();
@@ -1841,6 +1575,17 @@ function startRealtimeListeners() {
       refreshAllViews();
     }
   }, (err) => console.error('Settings listener error:', err));
+
+  if (unsubRosterSettings) unsubRosterSettings();
+  unsubRosterSettings = onSnapshot(docRef('settings', 'roster'), (snap) => {
+    if (snap.exists()) {
+      applyRosterSettings(snap.data());
+    } else {
+      resetLocalRosterToDefaults();
+    }
+    updateMyTasksButtonUI();
+    refreshAllViews();
+  }, (err) => console.error('Roster settings listener error:', err));
 }
 
 async function enterDashboard() {
@@ -1857,7 +1602,7 @@ async function enterDashboard() {
   updateMyTasksButtonUI();
   setBacklogViewMode(backlogViewMode);
   refreshAllViews();
-  if (isAdmin()) updateAdminBadgesAndLists();
+  if (isAdmin()) window.updateAdminBadgesAndLists?.();
   switchTab(activeTab);
 }
 
@@ -1923,12 +1668,15 @@ function updateHeaderForUser() {
   const adminBtn = document.getElementById('adminPanelBtn');
   const adminTabBtn = document.getElementById('tab-btn-accounts');
   const resetBtn = document.getElementById('resetSeedBtn');
+  const workspaceBackupBtn = document.getElementById('openWorkspaceBackupBtn');
   const uiStudioBtn = document.getElementById('uiStudioBtn');
   const brandDoodleProfileBtn = document.getElementById('brandDoodleProfileBtn');
   const canBrandAdmin = canEditGlobalBranding();
   if (adminBtn) adminBtn.classList.toggle('hidden', !isAdmin());
   if (adminTabBtn) adminTabBtn.classList.toggle('hidden', !isAdmin());
   if (resetBtn) resetBtn.classList.toggle('hidden', !isAdmin());
+  if (workspaceBackupBtn) workspaceBackupBtn.classList.toggle('hidden', !isAdmin());
+  if (!isAdmin()) updateBrowserTabTitle(0, false);
   if (uiStudioBtn) uiStudioBtn.classList.toggle('hidden', !canBrandAdmin);
   if (brandDoodleProfileBtn) brandDoodleProfileBtn.classList.toggle('hidden', !canBrandAdmin);
   if (!canBrandAdmin) {
@@ -1953,17 +1701,21 @@ function updateHeaderForUser() {
   }
 
   const addBacklogBtn = document.getElementById('addBacklogBtn');
+  const importCsvBtn = document.getElementById('openImportCsvBtn');
   const addFinishedBtn = document.getElementById('addFinishedBtn');
   const sprintSettingsBtn = document.getElementById('openSprintSettingsBtn');
   const carryOverBtn = document.getElementById('openCarryOverBtn');
   const jiraSettingsBtn = document.getElementById('openJiraSettingsBtn');
+  const rosterSettingsBtn = document.getElementById('openRosterSettingsBtn');
   const manageRelBtn = document.getElementById('manageReleaseVersionsBtn');
   const autoAssignWrap = document.getElementById('releaseAutoAssignWrapper');
   if (addBacklogBtn) addBacklogBtn.classList.toggle('hidden', !canEditAllTabs());
+  if (importCsvBtn) importCsvBtn.classList.toggle('hidden', !canEditAllTabs());
   if (addFinishedBtn) addFinishedBtn.classList.toggle('hidden', !canEditDeployItems());
   if (sprintSettingsBtn) sprintSettingsBtn.classList.toggle('hidden', !canManageSprints());
   if (carryOverBtn) carryOverBtn.classList.toggle('hidden', !canManageSprints());
   if (jiraSettingsBtn) jiraSettingsBtn.classList.toggle('hidden', !canEditAllTabs());
+  if (rosterSettingsBtn) rosterSettingsBtn.classList.toggle('hidden', !canEditAllTabs());
   if (manageRelBtn) manageRelBtn.classList.toggle('hidden', !canEditAllTabs());
   if (autoAssignWrap) autoAssignWrap.classList.toggle('hidden', !canEditAllTabs());
 }
@@ -1972,14 +1724,14 @@ function refreshAllViews() {
   populateGlobalFilters();
   populateBacklogPicFilter();
   updateTabBadges();
-  updateNextReleaseBanner();
+  updateNextReleaseBanner(ctx);
   renderSprintBanner();
   if (activeTab === 'dashboard') {
-    renderDashboard();
+    renderDashboard(ctx);
   }
   renderBacklogTable();
-  renderFinishedTable();
-  renderReleaseItemsView();
+  renderFinishedTable(ctx);
+  renderReleaseItemsView(ctx);
 }
 
 function buildReleaseItemPayload(item) {
@@ -2146,680 +1898,6 @@ window.toggleProfilePopover = function(e) {
   if (lp) lp.classList.add('hidden');
   const pp = document.getElementById('profilePopover');
   if (pp) pp.classList.toggle('hidden');
-};
-
-// =========================================================================
-// 7. ACCOUNT MANAGEMENT (ADMIN ONLY)
-// =========================================================================
-window.switchAdminTab = function(tab) {
-  const active = tab === 'logs' ? 'logs' : (tab === 'email' ? 'email' : 'users');
-  const uTab = document.getElementById('adminTabUsers');
-  const lTab = document.getElementById('adminTabLogs');
-  const eTab = document.getElementById('adminTabEmail');
-  const uBtn = document.getElementById('adminTabBtnUsers');
-  const lBtn = document.getElementById('adminTabBtnLogs');
-  const eBtn = document.getElementById('adminTabBtnEmail');
-
-  if (uTab) uTab.classList.toggle('hidden', active !== 'users');
-  if (lTab) lTab.classList.toggle('hidden', active !== 'logs');
-  if (eTab) eTab.classList.toggle('hidden', active !== 'email');
-
-  const activeCls = 'px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-axis-800 shadow-sm cursor-pointer transition flex items-center gap-1.5';
-  const inactiveCls = 'px-3.5 py-2 rounded-lg text-xs font-bold text-white/85 hover:text-white cursor-pointer transition flex items-center gap-1.5';
-  if (uBtn) uBtn.className = active === 'users' ? activeCls : inactiveCls;
-  if (lBtn) lBtn.className = active === 'logs' ? activeCls : inactiveCls;
-  if (eBtn) eBtn.className = active === 'email' ? activeCls : inactiveCls;
-
-  if (active === 'logs') renderLoginLogs();
-  if (active === 'email') renderEmailNotifSettingsForm();
-  safeCreateIcons();
-};
-
-window.updateAdminBadgesAndLists = function() {
-  const pendingUsers = allUsers.filter(u => u.status === 'pending');
-  const approvedUsers = allUsers.filter(u => u.status === 'approved');
-  const rejectedUsers = allUsers.filter(u => u.status === 'rejected');
-  const aoCount = approvedUsers.filter(u => normalizeRole(u.role) === 'ao').length;
-  const devCount = approvedUsers.filter(u => normalizeRole(u.role) === 'dev').length;
-
-  const badge = document.getElementById('adminPendingBadge');
-  const tabBadge = document.getElementById('tab-accounts-pending-badge');
-  const pendLabel = document.getElementById('adminPendingCountLabel');
-  const appLabel = document.getElementById('adminApprovedCountLabel');
-  const statPend = document.getElementById('statPendingUsers');
-  const statApp = document.getElementById('statApprovedUsers');
-  const statAo = document.getElementById('statAoUsers');
-  const statDev = document.getElementById('statDevUsers');
-
-  if (badge) {
-    badge.textContent = pendingUsers.length;
-    badge.classList.toggle('hidden', pendingUsers.length === 0 || !isAdmin());
-  }
-  if (tabBadge) {
-    tabBadge.textContent = pendingUsers.length;
-    tabBadge.classList.toggle('hidden', pendingUsers.length === 0 || !isAdmin());
-  }
-  if (pendLabel) pendLabel.textContent = pendingUsers.length;
-  if (appLabel) appLabel.textContent = approvedUsers.length;
-  if (statPend) statPend.textContent = pendingUsers.length;
-  if (statApp) statApp.textContent = approvedUsers.length;
-  if (statAo) statAo.textContent = aoCount;
-  if (statDev) statDev.textContent = devCount;
-
-  const pendingListEl = document.getElementById('adminPendingList');
-  if (pendingListEl) {
-    if (pendingUsers.length === 0) {
-      pendingListEl.innerHTML = `<div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 text-xs text-slate-500 dark:text-slate-400 text-center">Tidak ada pendaftaran akun baru yang menunggu approval.</div>`;
-    } else {
-      pendingListEl.innerHTML = pendingUsers.map(u => {
-        const safePhoto = sanitizeHttpUrl(u.photoURL);
-        const labelName = u.displayName || u.email.split('@')[0];
-        return `
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60">
-          <div class="flex items-center gap-3">
-            ${safePhoto ? `<img src="${escapeAttr(safePhoto)}" alt="${escapeAttr(labelName)}" loading="lazy" referrerpolicy="no-referrer" class="w-9 h-9 rounded-xl object-cover shrink-0" />` : ''}
-            <div>
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="text-xs font-bold text-slate-900 dark:text-white">${escapeHtml(labelName)}</span>
-                ${getProviderBadgeHtml(u.authProvider, true)}
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300">Default: Dev</span>
-              </div>
-              <div class="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">${escapeHtml(u.email)}</div>
-            </div>
-          </div>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button data-admin-action="approve" data-email="${escapeAttr(u.email)}" data-role="dev" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-700 hover:bg-teal-800 text-white cursor-pointer transition">✓ Approve as Dev</button>
-            <button data-admin-action="approve" data-email="${escapeAttr(u.email)}" data-role="ao" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-700 hover:bg-sky-800 text-white cursor-pointer transition">Assign AO</button>
-            <button data-admin-action="reject" data-email="${escapeAttr(u.email)}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-100 hover:bg-rose-200 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 cursor-pointer transition">Reject</button>
-          </div>
-        </div>`;
-      }).join('');
-    }
-  }
-
-  const searchTerm = (document.getElementById('accountSearchInput')?.value || '').toLowerCase().trim();
-  const roleFilter = document.getElementById('accountRoleFilter')?.value || 'ALL';
-  const filteredApproved = approvedUsers.filter(u => {
-    const uRole = normalizeRole(u.role);
-    if (roleFilter !== 'ALL' && uRole !== roleFilter) return false;
-    if (searchTerm && !u.email.toLowerCase().includes(searchTerm) && !(u.displayName || '').toLowerCase().includes(searchTerm)) return false;
-    return true;
-  });
-
-  const approvedListEl = document.getElementById('adminApprovedList');
-  if (approvedListEl) {
-    if (filteredApproved.length === 0) {
-      approvedListEl.innerHTML = `<div class="p-6 text-center text-xs text-slate-500 dark:text-slate-400">Tidak ada akun yang cocok dengan filter.</div>`;
-    } else {
-      approvedListEl.innerHTML = filteredApproved.map(u => {
-        const isSelf = u.email === currentUserProfile?.email;
-        const uRole = normalizeRole(u.role);
-        const remDays = u.sessionExpiresAt ? getRemainingDays(u.sessionExpiresAt) : null;
-        const safePhoto = sanitizeHttpUrl(u.photoURL);
-        const labelName = u.displayName || u.email.split('@')[0];
-        const roleBadgeStyle = uRole === 'admin'
-          ? 'bg-axis-100 text-axis-800 dark:bg-axis-950/70 dark:text-axis-300 border-axis-200 dark:border-axis-800'
-          : uRole === 'ao'
-          ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300 border-sky-200 dark:border-sky-800'
-          : 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300 border-teal-200 dark:border-teal-800';
-        const emailBadge = u.approvalEmailStatus === 'sent'
-          ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300" title="${u.approvalEmailSentAt ? `Terkirim ${formatDateShort(u.approvalEmailSentAt)}` : 'Notifikasi terkirim'}">✉️ Notif Terkirim</span>`
-          : u.approvalEmailStatus === 'failed'
-          ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" title="${escapeAttr(u.approvalEmailError || 'Gagal mengirim email notifikasi')}">⚠️ Notif Gagal</span>`
-          : '';
-        return `
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition">
-            <div class="flex items-center gap-3">
-              ${safePhoto ? `<img src="${escapeAttr(safePhoto)}" alt="${escapeAttr(labelName)}" loading="lazy" referrerpolicy="no-referrer" class="w-9 h-9 rounded-xl object-cover shrink-0" />` : ''}
-              <div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">${escapeHtml(labelName)}</span>
-                  ${isSelf ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-axis-600 text-white">You</span>' : ''}
-                  ${getProviderBadgeHtml(u.authProvider, false)}
-                  <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${roleBadgeStyle}">${getRoleLabel(uRole)}</span>
-                  ${emailBadge}
-                </div>
-                <div class="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">${escapeHtml(u.email)}</div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                  Last login: <span class="font-medium text-slate-700 dark:text-slate-300">${formatDateShort(u.lastLoginAt)}</span>
-                  ${remDays !== null ? ` • Sesi tersisa: <span class="font-mono font-semibold text-emerald-700 dark:text-emerald-400">${remDays} hari</span>` : ''}
-                </div>
-              </div>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <div class="flex items-center gap-1.5">
-                <span class="text-[11px] font-semibold text-slate-600 dark:text-slate-400">Role:</span>
-                <select data-admin-role-email="${escapeAttr(u.email)}" aria-label="Role untuk ${escapeAttr(labelName)}" ${isSelf ? 'disabled' : ''} class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500 cursor-pointer disabled:opacity-60">
-                  <option value="dev" ${uRole === 'dev' ? 'selected' : ''}>Dev (Category, Dev, Pt, Notes)</option>
-                  <option value="ao" ${uRole === 'ao' ? 'selected' : ''}>AO (Edit Sprint Backlog &amp; All Tabs)</option>
-                  <option value="admin" ${uRole === 'admin' ? 'selected' : ''}>Admin (PM)</option>
-                </select>
-              </div>
-              ${!isSelf ? `
-                <button data-admin-action="resend-email" data-email="${escapeAttr(u.email)}" class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-axis-50 hover:bg-axis-100 text-axis-700 dark:bg-axis-950/50 dark:text-axis-300 border border-axis-200 dark:border-axis-800 cursor-pointer" title="Kirim / kirim ulang notifikasi email persetujuan">Kirim Notif</button>
-                <button data-admin-action="relogin" data-email="${escapeAttr(u.email)}" class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800 cursor-pointer" title="Paksa login ulang">Force Re-login</button>
-                <button data-admin-action="reject" data-email="${escapeAttr(u.email)}" class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800 cursor-pointer">Revoke</button>
-              ` : ''}
-            </div>
-          </div>`;
-      }).join('');
-    }
-  }
-
-  const rejectedSection = document.getElementById('adminRejectedSection');
-  const rejectedCountLabel = document.getElementById('adminRejectedCountLabel');
-  const rejectedListEl = document.getElementById('adminRejectedList');
-  if (rejectedSection) rejectedSection.classList.toggle('hidden', rejectedUsers.length === 0);
-  if (rejectedCountLabel) rejectedCountLabel.textContent = rejectedUsers.length;
-  if (rejectedListEl && rejectedUsers.length > 0) {
-    rejectedListEl.innerHTML = rejectedUsers.map(u => {
-      const labelName = u.displayName || u.email.split('@')[0];
-      return `
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition">
-          <div>
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">${escapeHtml(labelName)}</span>
-              ${getProviderBadgeHtml(u.authProvider, false)}
-            </div>
-            <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(u.email)}</div>
-          </div>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button data-admin-action="approve" data-email="${escapeAttr(u.email)}" data-role="dev" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white cursor-pointer transition">Re-approve as Dev</button>
-            <button data-admin-action="approve" data-email="${escapeAttr(u.email)}" data-role="ao" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer transition">Assign AO</button>
-          </div>
-        </div>`;
-    }).join('');
-  }
-  safeCreateIcons();
-};
-
-window.toggleEmailNotifModeFields = function() {
-  const mode = document.getElementById('emailNotifMode')?.value || 'emailjs';
-  const ejsWrap = document.getElementById('emailjsConfigFields');
-  const whWrap = document.getElementById('webhookConfigFields');
-  if (ejsWrap) ejsWrap.classList.toggle('hidden', mode !== 'emailjs');
-  if (whWrap) whWrap.classList.toggle('hidden', mode !== 'webhook');
-};
-
-function renderEmailNotifStatusBanner(cfg) {
-  const banner = document.getElementById('emailNotifStatusBanner');
-  if (!banner) return;
-  const active = Boolean(cfg?.enabled && cfg?.mode && cfg.mode !== 'disabled');
-  if (active) {
-    const modeName = cfg.mode === 'emailjs' ? 'EmailJS API' : 'HTTPS Webhook (Power Automate / Google Apps Script)';
-    banner.className = 'p-4 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/80 dark:bg-emerald-950/30 flex items-start gap-3';
-    banner.innerHTML = `
-      <i data-lucide="circle-check" class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5"></i>
-      <div>
-        <div class="font-bold text-emerald-900 dark:text-emerald-200">Notifikasi Email Otomatis Aktif (${escapeHtml(modeName)})</div>
-        <p class="text-[11px] text-emerald-700 dark:text-emerald-300 mt-0.5 leading-relaxed">Setiap user baru yang disetujui Admin otomatis dikirimi email pemberitahuan ke alamat login mereka.</p>
-      </div>`;
-  } else {
-    banner.className = 'p-4 rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/80 dark:bg-amber-950/30 flex items-start gap-3';
-    banner.innerHTML = `
-      <i data-lucide="info" class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"></i>
-      <div>
-        <div class="font-bold text-amber-900 dark:text-amber-200">Notifikasi Email Otomatis Belum Aktif</div>
-        <p class="text-[11px] text-amber-700 dark:text-amber-300 mt-0.5 leading-relaxed">Pilih mode <strong>EmailJS</strong> (gratis 200 email/bln) atau <strong>Webhook</strong> (Microsoft Power Automate / Google Apps Script) di bawah agar user menerima email saat disetujui Admin.</p>
-      </div>`;
-  }
-  safeCreateIcons();
-}
-
-function renderEmailNotifSettingsForm() {
-  const cfg = { ...defaultEmailNotifSettings(), ...(emailNotifSettings || {}) };
-  const enabledEl = document.getElementById('emailNotifEnabled');
-  const modeEl = document.getElementById('emailNotifMode');
-  const ejsServiceEl = document.getElementById('emailjsServiceId');
-  const ejsTemplateEl = document.getElementById('emailjsTemplateId');
-  const ejsKeyEl = document.getElementById('emailjsPublicKey');
-  const whUrlEl = document.getElementById('webhookUrl');
-  const whSecretEl = document.getElementById('webhookSecret');
-  const dashUrlEl = document.getElementById('emailDashboardUrl');
-  const senderEl = document.getElementById('emailSenderName');
-  const subjEl = document.getElementById('emailCustomSubject');
-
-  if (enabledEl) enabledEl.checked = Boolean(cfg.enabled);
-  if (modeEl) modeEl.value = cfg.mode || 'emailjs';
-  if (ejsServiceEl) ejsServiceEl.value = cfg.emailjsServiceId || '';
-  if (ejsTemplateEl) ejsTemplateEl.value = cfg.emailjsTemplateId || '';
-  if (ejsKeyEl) ejsKeyEl.value = cfg.emailjsPublicKey || '';
-  if (whUrlEl) whUrlEl.value = cfg.webhookUrl || '';
-  if (whSecretEl) whSecretEl.value = cfg.webhookSecret || '';
-  if (dashUrlEl) dashUrlEl.value = cfg.dashboardUrl || getDefaultDashboardUrl();
-  if (senderEl) senderEl.value = cfg.senderName || 'AXISNET Sprint Dashboard';
-  if (subjEl) subjEl.value = cfg.customSubject || '[AXISNET Dashboard] Akses Dashboard Kamu Sudah Disetujui!';
-
-  toggleEmailNotifModeFields();
-  renderEmailNotifStatusBanner(cfg);
-}
-
-function readEmailNotifFormValues() {
-  const defaults = defaultEmailNotifSettings();
-  return {
-    enabled: Boolean(document.getElementById('emailNotifEnabled')?.checked),
-    mode: document.getElementById('emailNotifMode')?.value || 'emailjs',
-    emailjsServiceId: (document.getElementById('emailjsServiceId')?.value || '').trim(),
-    emailjsTemplateId: (document.getElementById('emailjsTemplateId')?.value || '').trim(),
-    emailjsPublicKey: (document.getElementById('emailjsPublicKey')?.value || '').trim(),
-    webhookUrl: (document.getElementById('webhookUrl')?.value || '').trim(),
-    webhookSecret: (document.getElementById('webhookSecret')?.value || '').trim(),
-    dashboardUrl: (document.getElementById('emailDashboardUrl')?.value || '').trim() || defaults.dashboardUrl,
-    senderName: (document.getElementById('emailSenderName')?.value || '').trim() || defaults.senderName,
-    customSubject: (document.getElementById('emailCustomSubject')?.value || '').trim() || defaults.customSubject
-  };
-}
-
-function validateEmailNotifConfig(cfg, requireActiveFields = true) {
-  if (!requireActiveFields && (!cfg.enabled || cfg.mode === 'disabled')) return null;
-  if (cfg.mode === 'emailjs') {
-    if (!cfg.emailjsServiceId || !cfg.emailjsTemplateId || !cfg.emailjsPublicKey) {
-      return 'Lengkapi Service ID, Template ID, dan Public Key EmailJS terlebih dahulu.';
-    }
-  } else if (cfg.mode === 'webhook') {
-    if (!cfg.webhookUrl || !/^https:\/\/.+/i.test(cfg.webhookUrl)) {
-      return 'Webhook URL wajib diawali https:// (mendukung Power Automate & Google Apps Script).';
-    }
-  } else if (requireActiveFields) {
-    return 'Pilih metode pengiriman EmailJS atau Webhook terlebih dahulu.';
-  }
-  if (cfg.dashboardUrl && !/^https?:\/\/.+/i.test(cfg.dashboardUrl)) {
-    return 'Dashboard Link harus berupa URL valid (http:// atau https://).';
-  }
-  return null;
-}
-
-window.saveEmailNotificationSettings = async function(e) {
-  e?.preventDefault?.();
-  if (!isAdmin() || !db) return;
-  const formCfg = readEmailNotifFormValues();
-  if (formCfg.enabled && formCfg.mode !== 'disabled') {
-    const errMsg = validateEmailNotifConfig(formCfg, true);
-    if (errMsg) {
-      showToast(errMsg);
-      return;
-    }
-  } else if (formCfg.webhookUrl && !/^https:\/\/.+/i.test(formCfg.webhookUrl)) {
-    showToast('Webhook URL harus diawali https://.');
-    return;
-  }
-
-  indicateSaving('Menyimpan Pengaturan Email...');
-  try {
-    const payload = {
-      ...formCfg,
-      updatedAt: Date.now(),
-      updatedBy: currentUserProfile.email
-    };
-    await setDoc(docRef('admin_settings', 'email_notifications'), payload);
-    emailNotifSettings = payload;
-    renderEmailNotifStatusBanner(emailNotifSettings);
-    indicateSaved();
-    showToast('Pengaturan notifikasi email tersimpan.');
-  } catch (err) {
-    console.error('saveEmailNotificationSettings error:', err);
-    indicateSaveError(err);
-  }
-};
-
-window.copyAppsScriptSnippet = async function() {
-  const pre = document.getElementById('appsScriptSnippet');
-  const txt = pre?.textContent || '';
-  if (!txt) return;
-  try {
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      await navigator.clipboard.writeText(txt);
-      showToast('Snippet Google Apps Script disalin ke clipboard.');
-      return;
-    }
-  } catch (e) {}
-  showToast('Salin snippet secara manual dari kotak kode di bawah.');
-};
-
-function buildApprovalEmailParams(targetUser, role, cfg, isTest = false) {
-  const cleanRole = normalizeRole(role);
-  const roleLabel = getRoleLabel(cleanRole);
-  const email = String(targetUser?.email || '').toLowerCase();
-  const name = targetUser?.displayName || (email ? email.split('@')[0] : 'Team');
-  const approvedBy = currentUserProfile?.displayName || currentUserProfile?.email || 'Admin (PM)';
-  const dashUrl = cfg.dashboardUrl || getDefaultDashboardUrl();
-  const senderName = cfg.senderName || 'AXISNET Sprint Dashboard';
-  const baseSubject = cfg.customSubject || '[AXISNET Dashboard] Akses Dashboard Kamu Sudah Disetujui!';
-  const subject = isTest ? `[TEST] ${baseSubject}` : baseSubject;
-  const message =
-    `Halo ${name},\n\n` +
-    `${isTest ? '[INI EMAIL UJI COBA] ' : ''}Akses akun kamu (${email}) ke AXISNET Sprint & Release Management Dashboard telah disetujui oleh ${approvedBy}.\n\n` +
-    `Role kamu: ${roleLabel}\n` +
-    `Buka dashboard: ${dashUrl}\n\n` +
-    `Silakan login menggunakan Email & Password atau Google (Gmail) yang kamu daftarkan.\n\n` +
-    `Salam,\n${senderName}`;
-
-  return {
-    to_email: email,
-    to_name: name,
-    role: roleLabel,
-    approved_by: approvedBy,
-    dashboard_url: dashUrl,
-    sender_name: senderName,
-    app_name: 'AXISNET Sprint Dashboard',
-    subject,
-    message
-  };
-}
-
-async function sendApprovalEmailNotification(targetUser, role, options = {}) {
-  const cfg = { ...defaultEmailNotifSettings(), ...(options.overrideConfig || emailNotifSettings || {}) };
-  if (!cfg.enabled || cfg.mode === 'disabled') {
-    return { status: 'skipped', reason: 'not_configured' };
-  }
-  const validationError = validateEmailNotifConfig(cfg, true);
-  if (validationError) {
-    return { status: 'failed', error: validationError };
-  }
-
-  const params = buildApprovalEmailParams(targetUser, role, cfg, Boolean(options.isTest));
-  try {
-    if (cfg.mode === 'emailjs') {
-      const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          service_id: cfg.emailjsServiceId,
-          template_id: cfg.emailjsTemplateId,
-          user_id: cfg.emailjsPublicKey,
-          template_params: params
-        })
-      });
-      if (!res.ok) {
-        const errBody = await res.text().catch(() => '');
-        throw new Error(`EmailJS HTTP ${res.status}${errBody ? `: ${errBody}` : ''}`);
-      }
-      return { status: 'sent' };
-    }
-
-    if (cfg.mode === 'webhook') {
-      const isAppsScript = /^https:\/\/script\.google\.com\//i.test(cfg.webhookUrl);
-      const headers = isAppsScript
-        ? { 'Content-Type': 'text/plain;charset=utf-8' }
-        : { 'Content-Type': 'application/json' };
-      const res = await fetch(cfg.webhookUrl, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          secret: cfg.webhookSecret || '',
-          event: options.isTest ? 'TEST_NOTIFICATION' : 'USER_APPROVED',
-          timestamp: Date.now(),
-          ...params
-        })
-      });
-      if (!res.ok) {
-        const errBody = await res.text().catch(() => '');
-        throw new Error(`Webhook HTTP ${res.status}${errBody ? `: ${errBody}` : ''}`);
-      }
-      return { status: 'sent' };
-    }
-
-    return { status: 'skipped', reason: 'unsupported_mode' };
-  } catch (err) {
-    console.error('sendApprovalEmailNotification error:', err);
-    return {
-      status: 'failed',
-      error: String(err?.message || err || 'Gagal mengirim email').slice(0, 280)
-    };
-  }
-}
-
-window.testEmailNotificationSettings = async function() {
-  if (!isAdmin() || !currentUserProfile?.email) return;
-  const formCfg = { ...readEmailNotifFormValues(), enabled: true };
-  const errMsg = validateEmailNotifConfig(formCfg, true);
-  if (errMsg) {
-    showToast(errMsg);
-    return;
-  }
-  const btn = document.getElementById('testEmailSettingsBtn');
-  if (btn) btn.disabled = true;
-  indicateSaving('Mengirim Test Email...');
-  try {
-    const res = await sendApprovalEmailNotification(currentUserProfile, getUserRole(), {
-      overrideConfig: formCfg,
-      isTest: true
-    });
-    if (res.status === 'sent') {
-      indicateSaved();
-      showToast(`✅ Test email berhasil dikirim ke ${currentUserProfile.email}`);
-    } else {
-      indicateSaveError(new Error(res.error || 'Gagal mengirim test email'));
-      showToast(`Gagal mengirim test email: ${res.error || 'cek konfigurasi'}`);
-    }
-  } finally {
-    if (btn) btn.disabled = false;
-  }
-};
-
-window.resendApprovalEmail = async function(email) {
-  if (!isAdmin() || !db || !email) return;
-  const targetUser = allUsers.find(u => u.email === email) || { email, displayName: email.split('@')[0], role: 'dev' };
-  const role = normalizeRole(targetUser.role);
-  const active = Boolean(emailNotifSettings?.enabled && emailNotifSettings?.mode !== 'disabled');
-
-  if (!active) {
-    const params = buildApprovalEmailParams(targetUser, role, defaultEmailNotifSettings(), false);
-    const mailtoUrl = `mailto:${encodeURIComponent(params.to_email)}?subject=${encodeURIComponent(params.subject)}&body=${encodeURIComponent(params.message)}`;
-    try {
-      const opened = window.open(mailtoUrl, '_blank');
-      if (!opened) window.location.href = mailtoUrl;
-    } catch (e) {}
-    showToast('Email otomatis belum aktif — membuka mailto manual. Atur auto-send di tab Notifikasi Email.');
-    return;
-  }
-
-  indicateSaving('Mengirim Notifikasi Email...');
-  const mailRes = await sendApprovalEmailNotification(targetUser, role);
-  try {
-    await updateDoc(docRef('users', email), {
-      approvalEmailStatus: mailRes.status,
-      approvalEmailSentAt: Date.now(),
-      approvalEmailError: mailRes.status === 'failed' ? (mailRes.error || 'Gagal mengirim email') : ''
-    });
-  } catch (e) {
-    console.error('Failed to record email status:', e);
-  }
-  if (mailRes.status === 'sent') {
-    indicateSaved();
-    showToast(`✉️ Email notifikasi approval terkirim ke ${email}`);
-  } else {
-    indicateSaveError(new Error(mailRes.error || 'Gagal mengirim email'));
-    showToast(`⚠️ Gagal mengirim email ke ${email}: ${mailRes.error || 'Cek pengaturan email'}`);
-  }
-};
-
-window.renderLoginLogs = function() {
-  const tbody = document.getElementById('loginLogsTableBody');
-  if (!tbody) return;
-  const search = (document.getElementById('loginLogsSearch')?.value || '').toLowerCase().trim();
-  const evFilter = document.getElementById('loginLogsEventFilter')?.value || 'ALL';
-
-  const filtered = loginLogs.filter(l => {
-    if (evFilter !== 'ALL' && l.event !== evFilter) return false;
-    if (search && !(l.email || '').toLowerCase().includes(search) && !(l.name || '').toLowerCase().includes(search)) return false;
-    return true;
-  });
-
-  if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">Belum ada riwayat login tercatat.</td></tr>`;
-    return;
-  }
-
-  const eventMeta = {
-    FRESH_LOGIN: { label: 'Login Baru', cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' },
-    AUTO_LOGIN: { label: 'Auto-Login (2 Bln)', cls: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300' },
-    SESSION_EXPIRED: { label: 'Expired (60 Hari)', cls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' },
-    LOGOUT: { label: 'Sign Out', cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' },
-    FORCE_RELOGIN: { label: 'Force Re-login', cls: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' }
-  };
-
-  tbody.innerHTML = filtered.slice(0, 100).map(l => {
-    const meta = eventMeta[l.event] || { label: l.event, cls: 'bg-slate-100 text-slate-700' };
-    return `
-      <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-        <td class="px-3.5 py-2.5">
-          <div class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(l.name || l.email)}</div>
-          <div class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(l.email)}</div>
-        </td>
-        <td class="px-3.5 py-2.5 whitespace-nowrap">
-          <span class="px-2 py-0.5 rounded-full text-xs font-bold ${meta.cls}">${meta.label}</span>
-        </td>
-        <td class="px-3.5 py-2.5 whitespace-nowrap font-mono text-xs text-slate-600 dark:text-slate-300">${formatDateShort(l.timestamp)}</td>
-        <td class="px-3.5 py-2.5 whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400">${l.expiresAt ? formatDateShort(l.expiresAt) : '-'}</td>
-        <td class="px-3.5 py-2.5 whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">${escapeHtml(l.deviceInfo || '-')}</td>
-      </tr>`;
-  }).join('');
-};
-
-window.handlePreApproveEmail = async function(e) {
-  e.preventDefault();
-  if (!isAdmin() || !db) return;
-  const input = document.getElementById('inviteEmailInput');
-  const roleSelect = document.getElementById('inviteRoleSelect');
-  const sendEmailCheck = document.getElementById('inviteSendEmailCheck');
-  const email = (input?.value || '').trim().toLowerCase();
-  const role = normalizeRole(roleSelect?.value || 'dev');
-  if (!email || !/^\S+@\S+\.\S+$/.test(email)) {
-    showToast('Masukkan alamat email yang valid.');
-    return;
-  }
-
-  indicateSaving('Pre-approving Email...');
-  try {
-    const existing = allUsers.find(u => u.email === email);
-    const payload = {
-      email,
-      displayName: existing?.displayName || '',
-      status: 'approved',
-      role,
-      requestedAt: existing?.requestedAt || Date.now(),
-      approvedAt: Date.now(),
-      approvedBy: currentUserProfile.email
-    };
-    if (existing?.authProvider === 'google' || existing?.authProvider === 'password') {
-      payload.authProvider = existing.authProvider;
-    }
-    if (existing?.photoURL) {
-      const cleanPhoto = sanitizeHttpUrl(existing.photoURL);
-      if (cleanPhoto) payload.photoURL = cleanPhoto;
-    }
-
-    await setDoc(docRef('users', email), payload, { merge: true });
-
-    let emailMsg = '';
-    if (sendEmailCheck?.checked && emailNotifSettings?.enabled && emailNotifSettings?.mode !== 'disabled') {
-      const mailRes = await sendApprovalEmailNotification({ email, displayName: payload.displayName || email.split('@')[0] }, role);
-      if (mailRes.status === 'sent' || mailRes.status === 'failed') {
-        try {
-          await updateDoc(docRef('users', email), {
-            approvalEmailStatus: mailRes.status,
-            approvalEmailSentAt: Date.now(),
-            approvalEmailError: mailRes.status === 'failed' ? (mailRes.error || 'Gagal mengirim email') : ''
-          });
-        } catch (err) {}
-      }
-      emailMsg = mailRes.status === 'sent'
-        ? ' • Email notif terkirim'
-        : (mailRes.status === 'failed' ? ' • Email notif gagal' : '');
-    }
-
-    if (input) input.value = '';
-    if (roleSelect) roleSelect.value = 'dev';
-    indicateSaved();
-    showToast(`Pre-approved ${email} sebagai ${getRoleLabel(role)}${emailMsg}`);
-  } catch (err) {
-    console.error('handlePreApproveEmail error:', err);
-    indicateSaveError(err);
-  }
-};
-
-window.approveUserWithRole = async function(email, role = 'dev') {
-  if (!isAdmin() || !db || !email) return;
-  const cleanRole = normalizeRole(role);
-  indicateSaving('Approving User...');
-  try {
-    await updateDoc(docRef('users', email), {
-      status: 'approved',
-      role: cleanRole,
-      approvedAt: Date.now(),
-      approvedBy: currentUserProfile.email
-    });
-
-    const targetUser = allUsers.find(u => u.email === email) || { email, displayName: email.split('@')[0] };
-    const mailRes = await sendApprovalEmailNotification(targetUser, cleanRole);
-
-    if (mailRes.status === 'sent' || mailRes.status === 'failed') {
-      try {
-        await updateDoc(docRef('users', email), {
-          approvalEmailStatus: mailRes.status,
-          approvalEmailSentAt: Date.now(),
-          approvalEmailError: mailRes.status === 'failed' ? (mailRes.error || 'Gagal mengirim email') : ''
-        });
-      } catch (statusErr) {
-        console.error('Failed to store approvalEmailStatus:', statusErr);
-      }
-    }
-
-    indicateSaved();
-    if (mailRes.status === 'sent') {
-      showToast(`Approved ${email} sebagai ${getRoleLabel(cleanRole)} • Email notifikasi terkirim`);
-    } else if (mailRes.status === 'failed') {
-      showToast(`Approved ${email} sebagai ${getRoleLabel(cleanRole)} • Email notif gagal: ${mailRes.error}`);
-    } else {
-      showToast(`Approved ${email} sebagai ${getRoleLabel(cleanRole)}`);
-    }
-  } catch (err) {
-    console.error('approveUserWithRole error:', err);
-    indicateSaveError(err);
-  }
-};
-
-window.rejectUser = async function(email) {
-  if (!isAdmin() || !db || !email) return;
-  indicateSaving('Revoking Access...');
-  try {
-    await updateDoc(docRef('users', email), { status: 'rejected' });
-    indicateSaved();
-    showToast(`Access declined for ${email}`);
-  } catch (err) {
-    console.error('rejectUser error:', err);
-    indicateSaveError(err);
-  }
-};
-
-window.changeUserRole = async function(email, role) {
-  if (!isAdmin() || !db || !email) return;
-  const cleanRole = normalizeRole(role);
-  indicateSaving('Updating Role...');
-  try {
-    await updateDoc(docRef('users', email), { role: cleanRole });
-    indicateSaved();
-    showToast(`Role ${email} diubah menjadi ${getRoleLabel(cleanRole)}`);
-  } catch (err) {
-    console.error('changeUserRole error:', err);
-    updateAdminBadgesAndLists();
-    indicateSaveError(err);
-  }
-};
-
-window.forceUserRelogin = async function(email) {
-  if (!isAdmin() || !db || !email) return;
-  indicateSaving('Resetting Session...');
-  try {
-    await updateDoc(docRef('users', email), { forceReloginAfter: Date.now() });
-    await logAuthEvent(email, email.split('@')[0], 'FORCE_RELOGIN', null);
-    indicateSaved();
-    showToast(`Sesi ${email} di-reset. User diminta login ulang.`);
-  } catch (err) {
-    console.error('forceUserRelogin error:', err);
-    indicateSaveError(err);
-  }
 };
 
 // =========================================================================
@@ -3314,34 +2392,7 @@ window.flushNoteSave = async function(id, isBlur = false) {
 
 function flushAllPendingNotes() {
   Object.keys(pendingNotesDraft).forEach(id => flushNoteSave(id, false));
-  Object.keys(pendingReleaseNotesDraft).forEach(id => flushReleaseNoteSave(id, false));
-}
-
-const DS_MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-
-function formatDsDateStamp(date = new Date()) {
-  const safe = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
-  let day = 1;
-  let monthIdx = 0;
-  try {
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Jakarta',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    }).formatToParts(safe);
-    const map = {};
-    for (const p of parts) {
-      if (p.type !== 'literal') map[p.type] = p.value;
-    }
-    day = Number(map.day) || 1;
-    monthIdx = Math.max(0, Math.min(11, (Number(map.month) || 1) - 1));
-  } catch (e) {
-    const wib = new Date(safe.getTime() + 7 * 60 * 60 * 1000);
-    day = wib.getUTCDate();
-    monthIdx = wib.getUTCMonth();
-  }
-  return `${day} ${DS_MONTH_SHORT[monthIdx]}`;
+  Object.keys(pendingReleaseNotesDraft).forEach(id => window.flushReleaseNoteSave?.(id, false));
 }
 
 window.insertDsStampForBacklog = function(id) {
@@ -3706,10 +2757,10 @@ window.onGlobalFilterChange = function() {
   const clearBtn = document.getElementById('clearGlobalFiltersBtn');
   if (clearBtn) clearBtn.classList.toggle('hidden', globalSprint === 'ALL' && globalRelease === 'ALL');
   renderSprintBanner();
-  if (activeTab === 'dashboard') renderDashboard();
+  if (activeTab === 'dashboard') renderDashboard(ctx);
   renderBacklogTable();
-  renderFinishedTable();
-  renderReleaseItemsView();
+  renderFinishedTable(ctx);
+  renderReleaseItemsView(ctx);
 };
 
 window.clearGlobalFilters = function() {
@@ -3723,10 +2774,10 @@ window.clearGlobalFilters = function() {
   if (rf) rf.value = 'ALL';
   if (cb) cb.classList.add('hidden');
   renderSprintBanner();
-  if (activeTab === 'dashboard') renderDashboard();
+  if (activeTab === 'dashboard') renderDashboard(ctx);
   renderBacklogTable();
-  renderFinishedTable();
-  renderReleaseItemsView();
+  renderFinishedTable(ctx);
+  renderReleaseItemsView(ctx);
 };
 
 window.switchTab = function(tab) {
@@ -3762,9 +2813,9 @@ window.switchTab = function(tab) {
       }
     }
   });
-  if (tab === 'dashboard') renderDashboard();
-  if (tab === 'releases') renderReleaseItemsView();
-  if (tab === 'accounts' && isAdmin()) updateAdminBadgesAndLists();
+  if (tab === 'dashboard') renderDashboard(ctx);
+  if (tab === 'releases') renderReleaseItemsView(ctx);
+  if (tab === 'accounts' && isAdmin()) window.updateAdminBadgesAndLists?.();
   sendPresenceHeartbeat();
   safeCreateIcons();
 };
@@ -3779,575 +2830,6 @@ function updateTabBadges() {
   if (rEl) rEl.textContent = releaseItems.length;
   if (sEl) sEl.textContent = storedDeployItems.length;
 }
-
-// =========================================================================
-// 12. DASHBOARD RENDERING & INTERACTIVE DRILL-DOWN ANALYTICS
-// =========================================================================
-window.drillDownKPI = function(type) {
-  if (type === 'blockers') {
-    resetLocalBacklogFilters();
-    switchTab('backlog');
-    const st = document.getElementById('backlogStatusFilter');
-    if (st) st.value = 'Blockers';
-    renderBacklogTable();
-  } else if (type === 'pendingDeploy') {
-    switchTab('finished');
-    const dp = document.getElementById('finishedDeployFilter');
-    if (dp) dp.value = 'Waiting';
-    renderFinishedTable();
-  } else if (type === 'backlog') {
-    resetLocalBacklogFilters();
-    switchTab('backlog');
-  } else if (type === 'points' || type === 'completed' || type === 'rate') {
-    const el = document.getElementById('disciplineVelocityCard');
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-};
-
-window.drillDownCategory = function(categoryName) {
-  resetLocalBacklogFilters();
-  switchTab('backlog');
-  const cat = document.getElementById('backlogCategoryFilter');
-  if (cat) cat.value = categoryName;
-  renderBacklogTable();
-};
-
-window.drillDownStatus = function(statusName) {
-  if (statusName === 'Done') {
-    switchTab('finished');
-    return;
-  }
-  resetLocalBacklogFilters();
-  switchTab('backlog');
-  const st = document.getElementById('backlogStatusFilter');
-  if (st) st.value = statusName;
-  renderBacklogTable();
-};
-
-function renderDashboard() {
-  const filteredBacklog = getFilteredBacklog();
-  const filteredFinished = getFilteredFinished();
-  const scopeBadge = document.getElementById('disciplineScopeBadge');
-  if (scopeBadge) {
-    scopeBadge.textContent = `Scope: ${globalSprint === 'ALL' ? 'All Sprints' : globalSprint} • ${globalRelease === 'ALL' ? 'All Versions' : globalRelease}`;
-  }
-
-  const disciplines = [
-    { key: 'andro', name: 'Frontend Android', pics: 'Ilham, Taufik, Rofy', ptsKey: 'androPts', devKey: 'androDev', statusKey: 'androStatus', icon: 'smartphone', color: 'text-emerald-600 dark:text-emerald-400' },
-    { key: 'ios', name: 'Frontend iOS', pics: 'Marcel, Endang', ptsKey: 'iosPts', devKey: 'iosDev', statusKey: 'iosStatus', icon: 'tablet-smartphone', color: 'text-blue-600 dark:text-blue-400' },
-    { key: 'be', name: 'Backend (BE)', pics: 'Hari, Riyad, Kiki, Adiv, Fahmi', ptsKey: 'bePts', devKey: 'beDev', statusKey: 'beStatus', icon: 'server', color: 'text-axis-600 dark:text-axis-400' },
-    { key: 'qa', name: 'QA Engineering', pics: 'Faiz, Syifa, Dewi, Robby, Aurell', ptsKey: 'qaPts', devKey: 'qaDev', statusKey: 'qaStatus', icon: 'shield-check', color: 'text-amber-600 dark:text-amber-400' }
-  ];
-
-  let totalCommitted = 0, totalCompleted = 0, totalInProgress = 0, totalToDo = 0;
-
-  const disciplineStats = disciplines.map(d => {
-    let committed = 0, completed = 0, inProgress = 0, toDo = 0, activeCount = 0;
-    filteredBacklog.forEach(item => {
-      const pts = Number(item[d.ptsKey]) || 0;
-      const status = item[d.statusKey] || 'N/A';
-      const devs = item[d.devKey] || [];
-      if (status !== 'N/A' || devs.length > 0 || pts > 0) activeCount++;
-      committed += pts;
-      if (status === 'Done') completed += pts;
-      else if (status === 'In Progress' || status === 'Selftest') inProgress += pts;
-      else if (status === 'To Do' || status === 'Waiting') toDo += pts;
-    });
-    filteredFinished.forEach(fin => {
-      const src = fin.fromBacklog;
-      if (!src) return;
-      const pts = Number(src[d.ptsKey]) || 0;
-      const status = src[d.statusKey] || 'N/A';
-      const devs = src[d.devKey] || [];
-      if (status !== 'N/A' || devs.length > 0 || pts > 0) activeCount++;
-      committed += pts;
-      completed += pts;
-    });
-
-    totalCommitted += committed;
-    totalCompleted += completed;
-    totalInProgress += inProgress;
-    totalToDo += toDo;
-
-    const rate = committed > 0 ? (completed / committed) * 100 : 0;
-    let health = { label: '⚪ No Pts', cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' };
-    if (committed > 0) {
-      if (rate >= 75) health = { label: '🟢 On Track', cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' };
-      else if (rate >= 40) health = { label: '🟡 In Progress', cls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' };
-      else health = { label: '🔴 Attention', cls: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' };
-    }
-    return { ...d, committed, completed, inProgress, toDo, rate, health, activeCount };
-  });
-
-  const overallRate = totalCommitted > 0 ? (totalCompleted / totalCommitted) * 100 : 0;
-  const doneTasksCount = filteredFinished.length;
-  const totalScopeTasks = filteredBacklog.length + doneTasksCount;
-  const finishedWithBacklogCount = filteredFinished.filter(f => Boolean(f.fromBacklog)).length;
-  const blockers = filteredBacklog.filter(isBlockerItem);
-  const pendingDeploy = filteredFinished.filter(item => item.deploymentStatus !== 'Done').length;
-
-  const kpis = [
-    { drill: 'backlog', title: 'TOTAL BACKLOG ITEMS', value: filteredBacklog.length, rawNum: filteredBacklog.length, suffix: '', decimals: 0, sub: 'Klik untuk buka Sprint Backlog ↗', icon: 'layers', accent: 'text-axis-700 dark:text-axis-300', bg: 'bg-axis-50 dark:bg-axis-950/50' },
-    { drill: 'points', title: 'TOTAL STORY POINTS', value: totalCommitted, rawNum: totalCommitted, suffix: '', decimals: 0, sub: 'FE, BE & QA Capacity', icon: 'zap', accent: 'text-sky-700 dark:text-sky-400', bg: 'bg-sky-50 dark:bg-sky-950/50' },
-    { drill: 'completed', title: 'COMPLETED POINTS', value: totalCompleted, rawNum: totalCompleted, suffix: '', decimals: 0, sub: `${doneTasksCount} tasks selesai di Deploy`, icon: 'circle-check', accent: 'text-emerald-700 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/50' },
-    { drill: 'rate', title: 'COMPLETION RATE', value: `${overallRate.toFixed(1)}%`, rawNum: Number(overallRate.toFixed(1)), suffix: '%', decimals: 1, sub: `${doneTasksCount} dari ${totalScopeTasks} total tasks selesai`, icon: 'trending-up', accent: 'text-indigo-700 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-950/50' },
-    { drill: 'blockers', title: 'CRITICAL BLOCKERS', value: blockers.length, rawNum: blockers.length, suffix: '', decimals: 0, sub: 'Klik untuk filter Hold/Blocker ↗', icon: 'octagon-alert', accent: blockers.length > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300', bg: blockers.length > 0 ? 'bg-rose-50 dark:bg-rose-950/50' : 'bg-slate-100 dark:bg-slate-800' },
-    { drill: 'pendingDeploy', title: 'PENDING DEPLOYMENT', value: pendingDeploy, rawNum: pendingDeploy, suffix: '', decimals: 0, sub: 'Klik untuk cek Deploy Items ↗', icon: 'rocket', accent: 'text-amber-700 dark:text-amber-400', bg: 'bg-amber-50 dark:bg-amber-950/50' }
-  ];
-
-  const kpiContainer = document.getElementById('kpiCardsContainer');
-  if (kpiContainer) {
-    kpiContainer.innerHTML = kpis.map((k, idx) => `
-      <button type="button" data-kpi-drill="${k.drill}" aria-label="${k.title}: ${k.value}. ${k.sub}" style="--kpi-idx:${idx}" class="kpi-card w-full text-left bg-white dark:bg-[#161d2e] rounded-2xl border border-slate-200 dark:border-slate-700/80 p-4 shadow-sm hover:border-axis-500 dark:hover:border-axis-400 transition-colors cursor-pointer">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-[11px] font-bold tracking-wider uppercase text-slate-600 dark:text-slate-400">${k.title}</span>
-          <div class="kpi-icon w-8 h-8 rounded-xl ${k.bg} ${k.accent} flex items-center justify-center shrink-0">
-            <i data-lucide="${k.icon}" class="w-4 h-4"></i>
-          </div>
-        </div>
-        <div class="kpi-value mt-2.5 text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white" data-kpi-key="${k.drill}" data-kpi-value="${k.rawNum}" data-kpi-suffix="${k.suffix}" data-kpi-decimals="${k.decimals}">${k.value}</div>
-        <div class="mt-1 text-xs text-slate-600 dark:text-slate-400">${k.sub}</div>
-      </button>`).join('');
-    window.animateKpiCounters?.(kpiContainer);
-  }
-
-  const discBody = document.getElementById('disciplineTableBody');
-  if (discBody) {
-    let totalHealth = { label: '⚪ No Pts', cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' };
-    if (totalCommitted > 0) {
-      if (overallRate >= 75) totalHealth = { label: '🟢 Healthy', cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' };
-      else if (overallRate >= 40) totalHealth = { label: '🟡 In Progress', cls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' };
-      else totalHealth = { label: '🔴 Attention', cls: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' };
-    }
-
-    discBody.innerHTML = disciplineStats.map(d => `
-      <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-        <td class="px-5 py-3.5 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
-          <div class="flex items-center gap-2">
-            <i data-lucide="${d.icon}" class="w-4 h-4 ${d.color}"></i>
-            <span>${d.name}</span>
-          </div>
-        </td>
-        <td class="px-4 py-3.5 text-xs text-slate-600 dark:text-slate-300">${d.pics}</td>
-        <td class="px-4 py-3.5 text-center font-semibold text-slate-700 dark:text-slate-200">${d.activeCount}</td>
-        <td class="px-4 py-3.5 text-right font-bold text-slate-900 dark:text-white">${d.committed}</td>
-        <td class="px-4 py-3.5 text-right font-semibold text-emerald-600 dark:text-emerald-400">${d.completed}</td>
-        <td class="px-4 py-3.5">
-          <div class="flex items-center gap-2.5">
-            <div class="flex-1 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-              <div class="h-full rounded-full bg-axis-600 dark:bg-axis-500 transition-all duration-300" style="width: ${Math.min(100, d.rate)}%"></div>
-            </div>
-            <span class="text-xs font-bold w-11 text-right text-slate-700 dark:text-slate-200">${d.rate.toFixed(1)}%</span>
-          </div>
-        </td>
-        <td class="px-4 py-3.5 text-right font-medium text-blue-600 dark:text-blue-400">${d.inProgress}</td>
-        <td class="px-4 py-3.5 text-right font-medium text-slate-500 dark:text-slate-400">${d.toDo}</td>
-        <td class="px-5 py-3.5 text-center whitespace-nowrap">
-          <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${d.health.cls}">${d.health.label}</span>
-        </td>
-      </tr>`).join('') + `
-      <tr class="bg-slate-50/90 dark:bg-slate-800/80 font-bold border-t-2 border-slate-200 dark:border-slate-700">
-        <td class="px-5 py-3.5 text-slate-900 dark:text-white">TOTAL SPRINT SUMMARY</td>
-        <td class="px-4 py-3.5 text-xs text-slate-500 dark:text-slate-400">All Disciplines</td>
-        <td class="px-4 py-3.5 text-center">${filteredBacklog.length + finishedWithBacklogCount}</td>
-        <td class="px-4 py-3.5 text-right text-slate-900 dark:text-white">${totalCommitted}</td>
-        <td class="px-4 py-3.5 text-right text-emerald-600 dark:text-emerald-400">${totalCompleted}</td>
-        <td class="px-4 py-3.5">
-          <div class="flex items-center gap-2.5">
-            <div class="flex-1 h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-              <div class="h-full rounded-full bg-emerald-500 transition-all duration-300" style="width: ${Math.min(100, overallRate)}%"></div>
-            </div>
-            <span class="text-xs font-extrabold w-11 text-right">${overallRate.toFixed(1)}%</span>
-          </div>
-        </td>
-        <td class="px-4 py-3.5 text-right text-blue-600 dark:text-blue-400">${totalInProgress}</td>
-        <td class="px-4 py-3.5 text-right text-slate-600 dark:text-slate-300">${totalToDo}</td>
-        <td class="px-5 py-3.5 text-center whitespace-nowrap">
-          <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${totalHealth.cls}">${totalHealth.label}</span>
-        </td>
-      </tr>`;
-  }
-
-  renderCategoryBreakdown(filteredBacklog);
-  renderStatusBreakdown(filteredBacklog, filteredFinished);
-  renderIndividualWorkload(filteredBacklog, filteredFinished);
-  renderReleaseReadiness(filteredFinished);
-  renderBlockersWatchlist(blockers);
-  renderRecentActivity();
-  safeCreateIcons();
-}
-
-window.setWorkloadDisciplineFilter = function(disc) {
-  workloadDisciplineFilter = disc;
-  saveViewState();
-  document.querySelectorAll('.wdisc-btn').forEach(btn => {
-    const isSel = btn.getAttribute('data-wdisc') === disc;
-    btn.className = isSel
-      ? 'wdisc-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-axis-600 text-white cursor-pointer transition'
-      : 'wdisc-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer transition';
-  });
-  renderIndividualWorkload(getFilteredBacklog(), getFilteredFinished());
-  safeCreateIcons();
-};
-
-function renderIndividualWorkload(items, finishedItems = []) {
-  const grid = document.getElementById('individualWorkloadGrid');
-  if (!grid) return;
-
-  document.querySelectorAll('.wdisc-btn').forEach(btn => {
-    const isSel = btn.getAttribute('data-wdisc') === workloadDisciplineFilter;
-    btn.className = isSel
-      ? 'wdisc-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-axis-600 text-white cursor-pointer transition'
-      : 'wdisc-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer transition';
-  });
-
-  const roster = [
-    ...DEV_OPTIONS.androDev.choices.map(name => ({ name, disc: 'Android', devKey: 'androDev', ptsKey: 'androPts', statusKey: 'androStatus', badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' })),
-    ...DEV_OPTIONS.iosDev.choices.map(name => ({ name, disc: 'iOS', devKey: 'iosDev', ptsKey: 'iosPts', statusKey: 'iosStatus', badge: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300' })),
-    ...DEV_OPTIONS.beDev.choices.map(name => ({ name, disc: 'BE', devKey: 'beDev', ptsKey: 'bePts', statusKey: 'beStatus', badge: 'bg-axis-50 text-axis-700 dark:bg-axis-950/60 dark:text-axis-300' })),
-    ...DEV_OPTIONS.qaDev.choices.map(name => ({ name, disc: 'QA', devKey: 'qaDev', ptsKey: 'qaPts', statusKey: 'qaStatus', badge: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' }))
-  ].filter(p => workloadDisciplineFilter === 'ALL' || p.disc === workloadDisciplineFilter);
-
-  const stats = roster.map(person => {
-    let totalTasks = 0, activeTasks = 0, doneTasks = 0, totalPts = 0;
-    items.forEach(item => {
-      const assigned = Array.isArray(item[person.devKey]) && item[person.devKey].includes(person.name);
-      if (assigned) {
-        totalTasks++;
-        totalPts += Number(item[person.ptsKey]) || 0;
-        const st = item[person.statusKey] || item.overallStatus;
-        if (st === 'Done') doneTasks++;
-        else activeTasks++;
-      }
-    });
-    finishedItems.forEach(fin => {
-      const src = fin.fromBacklog;
-      if (!src) return;
-      const assigned = Array.isArray(src[person.devKey]) && src[person.devKey].includes(person.name);
-      if (assigned) {
-        totalTasks++;
-        doneTasks++;
-        totalPts += Number(src[person.ptsKey]) || 0;
-      }
-    });
-    return { ...person, totalTasks, activeTasks, doneTasks, totalPts };
-  }).sort((a, b) => (b.activeTasks - a.activeTasks) || (b.totalPts - a.totalPts));
-
-  const maxTasks = Math.max(1, ...stats.map(s => s.totalTasks));
-
-  grid.innerHTML = stats.map(s => {
-    const pct = Math.round((s.totalTasks / maxTasks) * 100);
-    const isHighLoad = s.activeTasks >= 4;
-    return `
-      <button type="button" data-pic-card="${escapeAttr(s.name)}" aria-label="Filter Sprint Backlog berdasarkan PIC ${escapeAttr(s.name)}" class="w-full text-left p-3.5 rounded-xl border ${isHighLoad ? 'border-amber-300 dark:border-amber-800/80 bg-amber-50/40 dark:bg-amber-950/20' : 'border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40'} hover:border-axis-500 dark:hover:border-axis-400 cursor-pointer transition space-y-2">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="w-7 h-7 rounded-lg bg-axis-600 text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">${getInitials(s.name)}</span>
-            <div class="min-w-0">
-              <div class="text-xs font-bold text-slate-900 dark:text-white truncate">${escapeHtml(s.name)}</div>
-              <span class="inline-block px-1.5 py-0.5 rounded text-[11px] font-bold ${s.badge}">${s.disc}</span>
-            </div>
-          </div>
-          ${isHighLoad ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 shrink-0">High Load</span>' : ''}
-        </div>
-        <div class="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300 pt-1">
-          <span>Aktif: <strong class="font-mono text-sky-700 dark:text-sky-400">${s.activeTasks}</strong> • Done: <strong class="font-mono text-emerald-700 dark:text-emerald-400">${s.doneTasks}</strong></span>
-          <span class="font-mono font-extrabold text-slate-800 dark:text-slate-100">${s.totalPts} pts</span>
-        </div>
-        <div class="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-          <div class="h-full rounded-full ${isHighLoad ? 'bg-amber-600' : 'bg-axis-600'}" style="width: ${pct}%"></div>
-        </div>
-      </button>`;
-  }).join('');
-}
-
-window.filterBacklogByPic = function(picName) {
-  resetLocalBacklogFilters();
-  switchTab('backlog');
-  const sel = document.getElementById('backlogPicFilter');
-  if (sel) {
-    sel.value = picName;
-    renderBacklogTable();
-  }
-};
-
-function renderRecentActivity() {
-  const list = document.getElementById('recentActivityList');
-  const badge = document.getElementById('activityCountBadge');
-  if (badge) badge.textContent = `${activityLogs.length} Log${activityLogs.length === 1 ? '' : 's'}`;
-  if (!list) return;
-
-  if (activityLogs.length === 0) {
-    list.innerHTML = `<div class="px-5 py-8 text-center text-xs text-slate-500 dark:text-slate-400">Belum ada aktivitas perubahan tercatat. Setiap edit status, point, PIC, atau notes akan otomatis muncul di sini.</div>`;
-    return;
-  }
-
-  const actionIcons = {
-    UPDATE: { icon: 'pen-line', cls: 'bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-400' },
-    NOTES: { icon: 'message-square', cls: 'bg-axis-50 text-axis-700 dark:bg-axis-950/60 dark:text-axis-300' },
-    DEPLOY: { icon: 'rocket', cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400' },
-    STORE: { icon: 'archive', cls: 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-400' },
-    RESTORE: { icon: 'undo-2', cls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400' },
-    CARRY_OVER: { icon: 'forward', cls: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300' },
-    CREATE: { icon: 'circle-plus', cls: 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-400' }
-  };
-
-  list.innerHTML = activityLogs.slice(0, 30).map(log => {
-    const meta = actionIcons[log.action] || actionIcons.UPDATE;
-    return `
-      <div class="px-5 py-3 flex items-start justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition">
-        <div class="flex items-start gap-3 min-w-0">
-          <div class="w-7 h-7 rounded-xl ${meta.cls} flex items-center justify-center shrink-0 mt-0.5">
-            <i data-lucide="${meta.icon}" class="w-3.5 h-3.5"></i>
-          </div>
-          <div class="min-w-0 text-xs">
-            <p class="text-slate-700 dark:text-slate-200 leading-snug">
-              <span class="font-bold text-slate-900 dark:text-white">${escapeHtml(log.actorName || log.actorEmail)}</span>
-              <span class="text-slate-600 dark:text-slate-400"> ${escapeHtml(log.detail)}</span>
-              ${log.targetName ? ` pada <strong class="text-slate-800 dark:text-slate-100">${escapeHtml(log.targetName)}</strong>` : ''}
-              ${log.targetKey ? ` <span class="font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-axis-50 dark:bg-axis-950/60 text-axis-700 dark:text-axis-300">${escapeHtml(log.targetKey)}</span>` : ''}
-            </p>
-          </div>
-        </div>
-        <span class="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">${formatDateShort(log.timestamp)}</span>
-      </div>`;
-  }).join('');
-  safeCreateIcons();
-}
-
-function getItemTotalPts(item) {
-  return (Number(item.androPts) || 0) + (Number(item.iosPts) || 0) + (Number(item.bePts) || 0) + (Number(item.qaPts) || 0);
-}
-
-function hasAssignedDevelopers(item) {
-  return (Array.isArray(item.androDev) && item.androDev.length > 0) ||
-    (Array.isArray(item.iosDev) && item.iosDev.length > 0) ||
-    (Array.isArray(item.beDev) && item.beDev.length > 0) ||
-    (Array.isArray(item.qaDev) && item.qaDev.length > 0);
-}
-
-function renderCategoryBreakdown(items) {
-  const categories = [
-    { name: 'New Feature', focus: 'FE & BE Core', color: '#6d28d9' },
-    { name: 'Improvement', focus: 'Mobile UX / SDK', color: '#0284c7' },
-    { name: 'Tech Debt', focus: 'Architecture & Security', color: '#d97706' },
-    { name: 'Bugfix', focus: 'Stability / QA', color: '#be123c' },
-    { name: 'Uncategorized', focus: 'Needs Triage', color: '#64748b' }
-  ];
-  const totalItems = items.length;
-  const rows = categories.map(c => {
-    const matched = items.filter(i => (i.category || 'Uncategorized') === c.name);
-    const pts = matched.reduce((acc, i) => acc + getItemTotalPts(i), 0);
-    const share = totalItems > 0 ? (matched.length / totalItems) * 100 : 0;
-    return { ...c, count: matched.length, pts, share };
-  });
-
-  const tbody = document.getElementById('categoryTableBody');
-  if (tbody) {
-    tbody.innerHTML = rows.map(r => `
-      <tr data-drill-category="${escapeAttr(r.name)}" tabindex="0" role="button" aria-label="Filter Sprint Backlog berdasarkan kategori ${escapeAttr(r.name)}" class="hover:bg-axis-50/60 dark:hover:bg-axis-950/30 cursor-pointer transition-colors" title="Klik untuk filter ${escapeAttr(r.name)}">
-        <td class="py-2 pr-2 font-semibold flex items-center gap-2">
-          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${r.color}"></span>
-          <span>${r.name}</span>
-        </td>
-        <td class="py-2 px-2 text-right font-mono font-bold">${r.count}</td>
-        <td class="py-2 px-2 text-right font-mono text-slate-600 dark:text-slate-400">${r.share.toFixed(1)}%</td>
-        <td class="py-2 px-2 text-right font-mono font-semibold">${r.pts}</td>
-        <td class="py-2 pl-2 text-slate-600 dark:text-slate-400 truncate max-w-[120px]">${r.focus}</td>
-      </tr>`).join('');
-  }
-
-  const ctx = document.getElementById('categoryChart');
-  if (ctx && typeof Chart !== 'undefined') {
-    if (categoryChartInstance) categoryChartInstance.destroy();
-    categoryChartInstance = new Chart(ctx, {
-      type: 'doughnut',
-      data: {
-        labels: rows.map(r => r.name),
-        datasets: [{ data: rows.map(r => r.count), backgroundColor: rows.map(r => r.color), borderWidth: 0, hoverOffset: 6 }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        cutout: '66%',
-        onClick: (_, elements) => {
-          if (elements && elements.length > 0) {
-            const idx = elements[0].index;
-            if (rows[idx]) drillDownCategory(rows[idx].name);
-          }
-        },
-        plugins: { legend: { display: false } }
-      }
-    });
-  }
-}
-
-function renderStatusBreakdown(items, finishedItems = []) {
-  const statuses = [
-    { name: 'Done', phase: '✅ Completed', color: '#059669' },
-    { name: 'In Progress', phase: '🚀 Active Dev', color: '#0284c7' },
-    { name: 'To Do', phase: '⏳ In Backlog', color: '#64748b' },
-    { name: 'Hold', phase: '🛑 Needs PM Action', color: '#be123c' }
-  ];
-  const totalItems = items.length + finishedItems.length;
-  const rows = statuses.map(s => {
-    const matched = items.filter(i => (i.overallStatus || 'To Do') === s.name);
-    let count = matched.length;
-    let pts = matched.reduce((acc, i) => acc + getItemTotalPts(i), 0);
-    if (s.name === 'Done') {
-      count += finishedItems.length;
-      pts += finishedItems.reduce((acc, f) => acc + (f.fromBacklog ? getItemTotalPts(f.fromBacklog) : 0), 0);
-    }
-    const share = totalItems > 0 ? (count / totalItems) * 100 : 0;
-    return { ...s, count, pts, share };
-  });
-
-  const tbody = document.getElementById('statusTableBody');
-  if (tbody) {
-    tbody.innerHTML = rows.map(r => `
-      <tr data-drill-status="${escapeAttr(r.name)}" tabindex="0" role="button" aria-label="Filter Sprint Backlog berdasarkan status ${escapeAttr(r.name)}" class="hover:bg-axis-50/60 dark:hover:bg-axis-950/30 cursor-pointer transition-colors" title="Klik untuk filter ${escapeAttr(r.name)}">
-        <td class="py-2 pr-2 font-semibold flex items-center gap-2">
-          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${r.color}"></span>
-          <span>${r.name}</span>
-        </td>
-        <td class="py-2 px-2 text-right font-mono font-bold">${r.count}</td>
-        <td class="py-2 px-2 text-right font-mono text-slate-600 dark:text-slate-400">${r.share.toFixed(1)}%</td>
-        <td class="py-2 px-2 text-right font-mono font-semibold">${r.pts}</td>
-        <td class="py-2 pl-2 text-slate-600 dark:text-slate-400 whitespace-nowrap">${r.phase}</td>
-      </tr>`).join('');
-  }
-
-  const ctx = document.getElementById('statusChart');
-  if (ctx && typeof Chart !== 'undefined') {
-    if (statusChartInstance) statusChartInstance.destroy();
-    const isDarkTheme = document.documentElement.classList.contains('dark');
-    const tickColor = isDarkTheme ? '#cbd5e1' : '#334155';
-    const gridColor = isDarkTheme ? 'rgba(148,163,184,0.14)' : 'rgba(15,23,42,0.08)';
-    statusChartInstance = new Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels: rows.map(r => r.name),
-        datasets: [{ data: rows.map(r => r.count), backgroundColor: rows.map(r => r.color), borderRadius: 6, barThickness: 20 }]
-      },
-      options: {
-        indexAxis: 'y',
-        responsive: true,
-        maintainAspectRatio: false,
-        onClick: (_, elements) => {
-          if (elements && elements.length > 0) {
-            const idx = elements[0].index;
-            if (rows[idx]) drillDownStatus(rows[idx].name);
-          }
-        },
-        plugins: { legend: { display: false } },
-        scales: {
-          x: { beginAtZero: true, ticks: { stepSize: 2, color: tickColor, font: { size: 11 } }, grid: { color: gridColor } },
-          y: { ticks: { color: tickColor, font: { size: 11, weight: '600' } }, grid: { display: false } }
-        }
-      }
-    });
-  }
-}
-
-function renderReleaseReadiness(items) {
-  const versionsList = releaseVersions.length > 0 ? releaseVersions : INITIAL_RELEASE_VERSIONS;
-  const versionStages = versionsList.map(rv => ({
-    label: `Release ${rv.version}${rv.targetMonth ? ` (${rv.targetMonth})` : ''}`,
-    filter: i => i.release === rv.version,
-    queuedFeCount: releaseItems.filter(r => r.releaseVersion === rv.version).length
-  }));
-
-  const workflowStages = [
-    { label: 'Waiting Deployment', filter: i => i.deploymentStatus === 'Waiting' },
-    { label: 'Regression Release', filter: i => i.deploymentStatus === 'Regression Release' },
-    { label: 'Production Live', filter: i => i.deploymentStatus === 'Done' }
-  ];
-
-  const tbody = document.getElementById('releaseReadinessBody');
-  if (!tbody) return;
-
-  const calcRow = (label, subset, isBold = false, queuedFe = 0) => {
-    const total = subset.length;
-    const pentestCleared = subset.filter(i => i.pentestStatus === 'Done' || i.pentestStatus === 'No Need').length;
-    const deployCleared = subset.filter(i => i.deploymentStatus === 'Done').length;
-    const readiness = total > 0 ? ((pentestCleared + deployCleared) / (total * 2)) * 100 : 0;
-    return `
-      <tr class="${isBold ? 'bg-slate-50/90 dark:bg-slate-800/80 font-bold border-t-2 border-slate-200 dark:border-slate-700' : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/40'}">
-        <td class="px-4 py-3 font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-          <div>${escapeHtml(label)}</div>
-          ${queuedFe > 0 ? `<div class="text-xs font-medium text-axis-700 dark:text-axis-300">${queuedFe} FE items di Release Queue</div>` : ''}
-        </td>
-        <td class="px-3 py-3 text-center font-mono font-bold">${total}</td>
-        <td class="px-3 py-3 text-center font-mono text-emerald-700 dark:text-emerald-400 font-semibold">${pentestCleared}/${total}</td>
-        <td class="px-3 py-3 text-center font-mono text-sky-700 dark:text-sky-400 font-semibold">${deployCleared}/${total}</td>
-        <td class="px-4 py-3">
-          <div class="flex items-center gap-2">
-            <div class="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-              <div class="h-full rounded-full bg-emerald-500" style="width: ${Math.min(100, readiness)}%"></div>
-            </div>
-            <span class="text-[11px] font-bold w-10 text-right">${readiness.toFixed(0)}%</span>
-          </div>
-        </td>
-      </tr>`;
-  };
-
-  tbody.innerHTML =
-    versionStages.map(s => calcRow(s.label, items.filter(s.filter), false, s.queuedFeCount)).join('') +
-    `<tr><td colspan="7" class="px-4 py-1.5 bg-slate-50/80 dark:bg-slate-800/40 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-y border-slate-100 dark:border-slate-800">Status Pipeline Deploy (Summary Terpisah)</td></tr>` +
-    workflowStages.map(s => calcRow(s.label, items.filter(s.filter))).join('') +
-    calcRow('TOTAL DEPLOY ITEMS', items, true);
-}
-
-function renderBlockersWatchlist(blockers) {
-  const badge = document.getElementById('watchlistCountBadge');
-  const tbody = document.getElementById('watchlistTableBody');
-  if (badge) badge.textContent = `${blockers.length} Item${blockers.length === 1 ? '' : 's'}`;
-  if (!tbody) return;
-
-  if (blockers.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-slate-500 dark:text-slate-400">🎉 No active blockers or Hold items in current scope!</td></tr>`;
-    return;
-  }
-
-  tbody.innerHTML = blockers.map(item => {
-    const isHold = item.overallStatus === 'Hold';
-    const urgency = isHold
-      ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300">🛑 PM Action</span>'
-      : '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">⚠️ Blocker</span>';
-    return `
-      <tr data-jump-backlog="${escapeAttr(item.id)}" tabindex="0" role="button" aria-label="Buka item blocker ${escapeAttr(item.name)} di Sprint Backlog" class="hover:bg-axis-50/60 dark:hover:bg-axis-950/30 cursor-pointer transition-colors">
-        <td class="px-4 py-3 whitespace-nowrap">${renderJiraLink(item.jiraKey)}</td>
-        <td class="px-3 py-3 font-semibold text-slate-800 dark:text-slate-100 max-w-[200px] truncate" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</td>
-        <td class="px-3 py-3 whitespace-nowrap text-slate-500">${escapeHtml(item.sprint || '—')}</td>
-        <td class="px-3 py-3 whitespace-nowrap">${renderStatusBadge(item.overallStatus)}</td>
-        <td class="px-3 py-3 text-slate-600 dark:text-slate-300 max-w-[220px] truncate" title="${escapeHtml(item.notes || '')}">${escapeHtml(item.notes || '—')}</td>
-        <td class="px-4 py-3 whitespace-nowrap">${urgency}</td>
-      </tr>`;
-  }).join('');
-}
-
-window.jumpToBacklogItem = function(id) {
-  if (backlogViewMode === 'kanban') {
-    setBacklogViewMode('table');
-  }
-  switchTab('backlog');
-  if (!getFilteredBacklogForView().some(item => item.id === id)) {
-    resetLocalBacklogFilters();
-    if (!getFilteredBacklogForView().some(item => item.id === id)) {
-      clearGlobalFilters();
-    } else {
-      renderBacklogTable();
-    }
-  }
-  setTimeout(() => {
-    const row = document.getElementById(`backlog-row-${id}`);
-    if (row) {
-      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      row.classList.add('row-highlight');
-      setTimeout(() => row.classList.remove('row-highlight'), 2500);
-    }
-  }, 80);
-};
 
 // =========================================================================
 // 13. SPRINT BACKLOG TABLE & KANBAN BOARD
@@ -4744,7 +3226,9 @@ window.openBacklogModal = function(id) {
     document.getElementById('bf-release').value = item.release || '';
     document.getElementById('bf-jira').value = item.jiraKey || '';
     document.getElementById('bf-category').value = item.category || 'Uncategorized';
-    document.getElementById('bf-ui').value = item.uiDesigner || 'N/A';
+    const uiVal = item.uiDesigner || 'N/A';
+    populateUiDesignerSelect(uiVal);
+    document.getElementById('bf-ui').value = uiVal;
     document.getElementById('bf-overallStatus').value = item.overallStatus || 'To Do';
     if (figmaStatusEl) figmaStatusEl.value = isFigmaNeeded(item) ? 'need' : 'no_need';
     document.getElementById('bf-figmaUrl').value = item.figmaUrl || '';
@@ -4757,6 +3241,7 @@ window.openBacklogModal = function(id) {
     document.getElementById('bf-release').value = getDefaultNextReleaseVersion();
     document.getElementById('bf-jira').value = '';
     document.getElementById('bf-category').value = 'New Feature';
+    populateUiDesignerSelect('N/A');
     document.getElementById('bf-ui').value = 'N/A';
     document.getElementById('bf-overallStatus').value = 'To Do';
     if (figmaStatusEl) figmaStatusEl.value = 'no_need';
@@ -4991,795 +3476,6 @@ window.restoreFinishedToBacklog = async function(finishedId) {
     showToast(`"${finItem.name}" dikembalikan ke Sprint Backlog`);
   } catch (e) {
     console.error('restoreFinishedToBacklog error:', e);
-    indicateSaveError(e);
-  }
-};
-
-// =========================================================================
-// 15. DEPLOY ITEMS TABLE, STORE ITEM & MODAL
-// =========================================================================
-window.updateFinishedField = async function(id, field, value) {
-  if (!canEditDeployItems() || !db) {
-    showToast('Hanya Admin & AO yang dapat mengedit Deploy Items.');
-    renderFinishedTable();
-    return;
-  }
-  const prevItem = deployItems.find(f => f.id === id);
-  const oldVal = prevItem ? (prevItem[field] || '') : '';
-  const patch = { [field]: value, updatedAt: Date.now() };
-  if (!prevItem) patch.id = id;
-  if (prevItem) prevItem[field] = value;
-
-  indicateSaving();
-  try {
-    await setDoc(docRef('finished', id), patch, { merge: true });
-    if (prevItem && String(oldVal) !== String(value)) {
-      const label = field === 'deploymentStatus' ? 'Deployment Status'
-        : field === 'deploymentDate' ? 'Deployment Date'
-        : field === 'pentestStatus' ? 'Pentest Status'
-        : field;
-      await recordActivity('UPDATE', prevItem.jiraKey || prevItem.sprint, prevItem.name, `mengubah ${label}: "${oldVal || '-'}" -> "${value || '-'}"`);
-    }
-    indicateSaved();
-    if (field === 'deploymentStatus' && value === 'Done' && String(oldVal) !== 'Done') {
-      window.celebrateTaskCompletion?.();
-    }
-  } catch (e) {
-    console.error('updateFinishedField error:', e);
-    if (prevItem) prevItem[field] = oldVal;
-    renderFinishedTable();
-    indicateSaveError(e);
-  }
-  if (field === 'deploymentStatus') {
-    renderFinishedTable();
-  }
-};
-
-window.resetFinishedFilters = function() {
-  const s = document.getElementById('finishedSearchInput');
-  const d = document.getElementById('finishedDeployFilter');
-  const p = document.getElementById('finishedPentestFilter');
-  if (s) s.value = '';
-  if (d) d.value = 'ALL';
-  if (p) p.value = 'ALL';
-  clearGlobalFilters();
-};
-
-function renderFinishedTable() {
-  const tbody = document.getElementById('finishedTableBody');
-  if (!tbody) return;
-
-  const search = (document.getElementById('finishedSearchInput')?.value || '').toLowerCase().trim();
-  const deployFilter = document.getElementById('finishedDeployFilter')?.value || 'ALL';
-  const pentestFilter = document.getElementById('finishedPentestFilter')?.value || 'ALL';
-
-  const items = getFilteredFinished().filter(item => {
-    if (deployFilter !== 'ALL' && item.deploymentStatus !== deployFilter) return false;
-    if (pentestFilter !== 'ALL' && item.pentestStatus !== pentestFilter) return false;
-    if (search) {
-      const hay = [item.name, item.jiraKey, item.sprint, item.release].join(' ').toLowerCase();
-      if (!hay.includes(search)) return false;
-    }
-    return true;
-  });
-
-  if (items.length === 0) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="9" class="px-6 py-12 text-center">
-          <div class="max-w-sm mx-auto space-y-2.5">
-            <div class="text-sm font-bold text-slate-700 dark:text-slate-200">Tidak ada deploy item yang cocok</div>
-            <button type="button" onclick="resetFinishedFilters()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-axis-600 hover:bg-axis-700 text-white shadow-sm cursor-pointer transition">
-              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-              <span>Reset Filter Deploy</span>
-            </button>
-          </div>
-        </td>
-      </tr>`;
-    safeCreateIcons();
-    return;
-  }
-
-  const deployColors = {
-    'Done': 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800',
-    'Regression Release': 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800',
-    'Waiting': 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
-  };
-  const pentestColors = {
-    'Done': 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800',
-    'No Need': 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
-    'Waiting': 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
-  };
-  const canEditDeploy = canEditDeployItems();
-
-  tbody.innerHTML = items.map((item, idx) => {
-    const isDone = item.deploymentStatus === 'Done';
-    const canStoreNow = canEditDeploy && isDone;
-    const storeBtnClass = canStoreNow
-      ? 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm transition cursor-pointer'
-      : 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 opacity-75 cursor-not-allowed';
-    const storeBtnTitle = !canEditDeploy
-      ? 'Hanya Admin & AO yang dapat melakukan Store Item'
-      : isDone
-      ? 'Store Item: Simpan ke arsip & hilangkan dari daftar aktif'
-      : 'Tersedia hanya jika Deployment Status sudah Done';
-
-    return `
-    <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-      <td class="px-4 py-3 text-center font-semibold font-mono text-slate-500 dark:text-slate-400">${idx + 1}</td>
-      <td class="px-4 py-3 font-semibold text-slate-900 dark:text-white">${escapeHtml(item.name)}</td>
-      <td class="px-4 py-3 whitespace-nowrap text-slate-600 dark:text-slate-300">${escapeHtml(item.sprint || '—')}</td>
-      <td class="px-4 py-3 whitespace-nowrap font-semibold text-axis-600 dark:text-axis-400">${escapeHtml(item.release || '—')}</td>
-      <td class="px-4 py-3 whitespace-nowrap">${renderJiraLink(item.jiraKey)}</td>
-      <td class="px-4 py-3 whitespace-nowrap">
-        <select ${canEditDeploy ? '' : 'disabled'} data-deploy-select-id="${escapeAttr(item.id)}" data-deploy-select-field="deploymentStatus" aria-label="Status deployment untuk ${escapeAttr(item.name)}"
-          class="inline-select px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-axis-500 disabled:opacity-75 disabled:cursor-not-allowed ${deployColors[item.deploymentStatus] || deployColors['Waiting']}">
-          <option value="Waiting" ${item.deploymentStatus === 'Waiting' ? 'selected' : ''}>Waiting</option>
-          <option value="Regression Release" ${item.deploymentStatus === 'Regression Release' ? 'selected' : ''}>Regression Release</option>
-          <option value="Done" ${item.deploymentStatus === 'Done' ? 'selected' : ''}>Done</option>
-        </select>
-      </td>
-      <td class="px-4 py-3 whitespace-nowrap">
-        <input type="date" ${canEditDeploy ? '' : 'disabled'} value="${escapeHtml(item.deploymentDate || '')}"
-          data-deploy-date-id="${escapeAttr(item.id)}" aria-label="Tanggal deployment untuk ${escapeAttr(item.name)}"
-          class="px-2.5 py-1 rounded-lg text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500 disabled:opacity-75 disabled:cursor-not-allowed dark:[color-scheme:dark]" />
-      </td>
-      <td class="px-4 py-3 whitespace-nowrap">
-        <select ${canEditDeploy ? '' : 'disabled'} data-deploy-select-id="${escapeAttr(item.id)}" data-deploy-select-field="pentestStatus" aria-label="Status pentest untuk ${escapeAttr(item.name)}"
-          class="inline-select px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer focus:outline-none focus:ring-2 focus:ring-axis-500 disabled:opacity-75 disabled:cursor-not-allowed ${pentestColors[item.pentestStatus] || pentestColors['Waiting']}">
-          <option value="Waiting" ${item.pentestStatus === 'Waiting' ? 'selected' : ''}>Waiting</option>
-          <option value="Done" ${item.pentestStatus === 'Done' ? 'selected' : ''}>Done</option>
-          <option value="No Need" ${item.pentestStatus === 'No Need' ? 'selected' : ''}>No Need</option>
-        </select>
-      </td>
-      <td class="px-4 py-3 text-right whitespace-nowrap">
-        <div class="inline-flex items-center gap-1.5">
-          <button type="button" ${canStoreNow ? '' : 'disabled'} data-action="store-deploy" data-id="${escapeAttr(item.id)}"
-            class="${storeBtnClass}" title="${escapeAttr(storeBtnTitle)}">
-            <i data-lucide="archive" class="w-3.5 h-3.5"></i>
-            <span>Store Item</span>
-          </button>
-          ${canEditDeploy ? `
-            <button type="button" data-action="restore-finished" data-id="${escapeAttr(item.id)}" aria-label="Kembalikan ${escapeAttr(item.name)} ke Sprint Backlog" class="p-1.5 rounded-lg hover:bg-amber-50 dark:hover:bg-amber-950/50 text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer" title="Kembalikan ke Sprint Backlog">
-              <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
-            </button>
-            <button type="button" data-action="edit-finished" data-id="${escapeAttr(item.id)}" aria-label="Edit deployment item ${escapeAttr(item.name)}" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-axis-600 dark:hover:text-axis-300 cursor-pointer" title="Edit">
-              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-            </button>
-            <button type="button" data-action="delete-finished" data-id="${escapeAttr(item.id)}" aria-label="Hapus deployment item ${escapeAttr(item.name)}" class="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer" title="Delete">
-              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-            </button>
-          ` : ''}
-        </div>
-      </td>
-    </tr>`;
-  }).join('');
-
-  safeCreateIcons();
-}
-window.renderFinishedTable = renderFinishedTable;
-
-window.storeDeployItem = async function(id) {
-  if (!canEditDeployItems() || !db) {
-    showToast('Hanya Admin & AO yang dapat melakukan Store Item.');
-    return;
-  }
-  const item = deployItems.find(f => f.id === id);
-  if (!item) return;
-
-  if (item.deploymentStatus !== 'Done') {
-    showToast('Store Item hanya aktif jika Deployment Status sudah Done.');
-    return;
-  }
-
-  const backupItem = cloneData(item);
-  const storedId = `stored_${item.id}_${Date.now()}`;
-  const storedPayload = {
-    ...backupItem,
-    id: storedId,
-    originalDeployId: item.id,
-    storedAt: Date.now(),
-    storedBy: currentUserProfile?.displayName || currentUserProfile?.email || 'Admin'
-  };
-
-  indicateSaving('Storing Item...');
-  try {
-    const batch = writeBatch(db);
-    batch.set(docRef('stored_deploy_items', storedId), storedPayload);
-    batch.delete(docRef('finished', id));
-    await batch.commit();
-    await recordActivity('STORE', item.jiraKey || item.sprint, item.name, 'menyimpan (Store) Deploy Item ke arsip');
-    indicateSaved();
-
-    let undone = false;
-    showToast(`✅ "${item.name}" berhasil di-store & disimpan di arsip!`, {
-      actionLabel: 'Undo',
-      onAction: async () => {
-        if (undone) return;
-        undone = true;
-        indicateSaving('Undoing...');
-        try {
-          const undoBatch = writeBatch(db);
-          undoBatch.delete(docRef('stored_deploy_items', storedId));
-          undoBatch.set(docRef('finished', backupItem.id), backupItem);
-          await undoBatch.commit();
-          await recordActivity('RESTORE', backupItem.jiraKey || backupItem.sprint, backupItem.name, 'membatalkan Store Item (Undo)');
-          indicateSaved();
-          showToast(`"${backupItem.name}" dikembalikan ke Deploy Items`);
-        } catch (err) {
-          console.error('Undo storeDeployItem error:', err);
-          indicateSaveError(err);
-        }
-      },
-      secondaryLabel: 'Lihat Archive',
-      onSecondary: () => openStoredItemsModal()
-    });
-  } catch (e) {
-    console.error('storeDeployItem error:', e);
-    indicateSaveError(e);
-  }
-};
-
-window.openStoredItemsModal = function() {
-  renderStoredItemsModal();
-  const modal = document.getElementById('storedItemsModal');
-  if (modal) {
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-  }
-  safeCreateIcons();
-};
-
-window.closeStoredItemsModal = function() {
-  const modal = document.getElementById('storedItemsModal');
-  if (modal) {
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
-  }
-};
-
-window.renderStoredItemsModal = function() {
-  const tbody = document.getElementById('storedItemsTableBody');
-  const countBadge = document.getElementById('storedModalCountBadge');
-  const search = (document.getElementById('storedSearchInput')?.value || '').toLowerCase().trim();
-
-  const filtered = storedDeployItems.filter(item => {
-    if (!search) return true;
-    const hay = [item.name, item.jiraKey, item.sprint, item.release, item.storedBy].join(' ').toLowerCase();
-    return hay.includes(search);
-  });
-
-  if (countBadge) countBadge.textContent = `${storedDeployItems.length} Stored`;
-  if (!tbody) return;
-
-  if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="px-6 py-10 text-center text-slate-400">Belum ada Deploy Item yang di-store di arsip.</td></tr>`;
-    return;
-  }
-
-  const canRestore = canEditDeployItems();
-  tbody.innerHTML = filtered.map((item, idx) => `
-    <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-      <td class="px-4 py-3 text-center font-semibold text-slate-400">${idx + 1}</td>
-      <td class="px-4 py-3 font-semibold text-slate-900 dark:text-white">${escapeHtml(item.name)}</td>
-      <td class="px-3 py-3 whitespace-nowrap">
-        <div class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(item.sprint || '—')}</div>
-        <div class="text-xs text-axis-600 dark:text-axis-400 font-bold">${escapeHtml(item.release || '—')}</div>
-      </td>
-      <td class="px-3 py-3 whitespace-nowrap">${renderJiraLink(item.jiraKey)}</td>
-      <td class="px-3 py-3 whitespace-nowrap text-slate-600 dark:text-slate-300">${escapeHtml(item.deploymentDate || '—')}</td>
-      <td class="px-3 py-3 whitespace-nowrap text-xs text-slate-600 dark:text-slate-400">
-        <div>${formatDateShort(item.storedAt)}</div>
-        <div class="text-xs text-slate-500 dark:text-slate-400">oleh ${escapeHtml(item.storedBy || '-')}</div>
-      </td>
-      <td class="px-4 py-3 text-right whitespace-nowrap">
-        ${canRestore ? `
-          <button type="button" data-action="restore-stored" data-id="${escapeAttr(item.id)}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 cursor-pointer" title="Kembalikan ke daftar aktif Deploy Items">
-            <i data-lucide="undo-2" class="w-3 h-3"></i>
-            <span>Restore</span>
-          </button>
-        ` : '<span class="text-xs text-slate-500 dark:text-slate-400">Archived</span>'}
-      </td>
-    </tr>`).join('');
-
-  safeCreateIcons();
-};
-
-window.restoreStoredItem = async function(storedId) {
-  if (!canEditDeployItems() || !db) return;
-  const item = storedDeployItems.find(s => s.id === storedId);
-  if (!item) return;
-
-  const restoredId = item.originalDeployId || `f_${Date.now()}`;
-  const { storedAt, storedBy, originalDeployId, ...cleanDeploy } = cloneData(item);
-  cleanDeploy.id = restoredId;
-
-  indicateSaving('Restoring Item...');
-  try {
-    const batch = writeBatch(db);
-    batch.set(docRef('finished', restoredId), cleanDeploy);
-    batch.delete(docRef('stored_deploy_items', storedId));
-    await batch.commit();
-    await recordActivity('RESTORE', item.jiraKey || item.sprint, item.name, 'mengembalikan item dari Stored Archive ke Deploy Items');
-    indicateSaved();
-    showToast(`"${item.name}" dikembalikan ke Deploy Items`);
-  } catch (e) {
-    console.error('restoreStoredItem error:', e);
-    indicateSaveError(e);
-  }
-};
-
-window.exportStoredItemsCSV = function() {
-  const headers = ['No', 'Feature / Backlog Item', 'Sprint', 'Release Version', 'JIRA Key', 'Deployment Date', 'Pentest Status', 'Stored By', 'Stored At'];
-  const rows = storedDeployItems.map((i, idx) => [
-    idx + 1, i.name, i.sprint, i.release, i.jiraKey, i.deploymentDate, i.pentestStatus, i.storedBy || '', formatDateShort(i.storedAt)
-  ]);
-  const csvContent = '\uFEFF' + [headers, ...rows]
-    .map(row => row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
-    .join('\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'axisnet_stored_deploy_archive.csv';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-  showToast('Exported axisnet_stored_deploy_archive.csv');
-};
-
-window.openFinishedModal = function(id) {
-  if (!canEditDeployItems()) {
-    showToast('Hanya Admin & AO yang dapat menambah atau mengedit Deploy Items.');
-    return;
-  }
-  const modal = document.getElementById('finishedModal');
-  const title = document.getElementById('finishedModalTitle');
-  if (id) {
-    const item = deployItems.find(f => f.id === id);
-    if (!item) return;
-    title.textContent = 'Edit Deploy Item';
-    document.getElementById('ff-id').value = item.id;
-    document.getElementById('ff-name').value = item.name || '';
-    document.getElementById('ff-sprint').value = item.sprint || '';
-    document.getElementById('ff-release').value = item.release || '';
-    document.getElementById('ff-jira').value = item.jiraKey || '';
-    document.getElementById('ff-date').value = item.deploymentDate || '';
-    document.getElementById('ff-deployStatus').value = item.deploymentStatus || 'Waiting';
-    document.getElementById('ff-pentestStatus').value = item.pentestStatus || 'Waiting';
-  } else {
-    title.textContent = 'Add Deploy Item';
-    document.getElementById('ff-id').value = '';
-    document.getElementById('ff-name').value = '';
-    document.getElementById('ff-sprint').value = getActiveSprintObj().name || 'Sprint 119';
-    document.getElementById('ff-release').value = getDefaultNextReleaseVersion();
-    document.getElementById('ff-jira').value = '';
-    document.getElementById('ff-date').value = '';
-    document.getElementById('ff-deployStatus').value = 'Waiting';
-    document.getElementById('ff-pentestStatus').value = 'Waiting';
-  }
-  modal.classList.remove('hidden');
-  modal.classList.add('flex');
-};
-
-window.closeFinishedModal = function() {
-  const modal = document.getElementById('finishedModal');
-  modal.classList.add('hidden');
-  modal.classList.remove('flex');
-};
-
-window.saveFinishedModal = async function(e) {
-  e.preventDefault();
-  if (!canEditDeployItems() || !db) return;
-  const id = document.getElementById('ff-id').value;
-  const payload = {
-    name: document.getElementById('ff-name').value.trim(),
-    sprint: document.getElementById('ff-sprint').value.trim(),
-    release: document.getElementById('ff-release').value.trim(),
-    jiraKey: document.getElementById('ff-jira').value.trim(),
-    deploymentDate: document.getElementById('ff-date').value,
-    deploymentStatus: document.getElementById('ff-deployStatus').value,
-    pentestStatus: document.getElementById('ff-pentestStatus').value
-  };
-
-  indicateSaving('Saving Deploy Item...');
-  try {
-    if (id) {
-      await setDoc(docRef('finished', id), { ...payload, updatedAt: Date.now() }, { merge: true });
-      await recordActivity('UPDATE', payload.jiraKey || payload.sprint, payload.name, 'mengedit detail Deploy Item');
-      showToast('Deploy item updated');
-    } else {
-      const newId = 'f_' + Date.now();
-      await setDoc(docRef('finished', newId), { id: newId, order: getNextOrder(deployItems), ...payload, updatedAt: Date.now() });
-      await recordActivity('CREATE', payload.jiraKey || payload.sprint, payload.name, 'menambahkan Deploy Item baru');
-      showToast('New deploy item added');
-    }
-    indicateSaved();
-    closeFinishedModal();
-  } catch (err) {
-    console.error('saveFinishedModal error:', err);
-    indicateSaveError(err);
-  }
-};
-
-// =========================================================================
-// 16. RELEASE ITEMS TAB (AUTO FROM DONE FE BACKLOG + EDIT RELEASE VERSION)
-// =========================================================================
-function updateNextReleaseBanner() {
-  const next = releaseVersions.find(r => r.isNextRelease) || releaseVersions[0];
-  const badge = document.getElementById('nextReleaseBadge');
-  if (badge && next) {
-    badge.textContent = `Next Release: ${next.version}${next.targetMonth ? ` • ${next.targetMonth}` : ''}`;
-  }
-}
-
-window.toggleAutoAssignNextRelease = function(checked) {
-  autoAssignNextRelease = !!checked;
-  showToast(checked ? `Item baru otomatis diarahkan ke ${getDefaultNextReleaseVersion()}` : 'Auto-assign Next Release dimatikan');
-};
-
-window.updateReleaseItemVersion = async function(relId, newVersion) {
-  if (!canEditAllTabs() || !db) {
-    showToast('Hanya Admin & AO yang dapat mengganti Release Version.');
-    renderReleaseItemsView();
-    return;
-  }
-  const relItem = releaseItems.find(r => r.id === relId);
-  const oldVer = relItem ? relItem.releaseVersion : '';
-  if (relItem) relItem.releaseVersion = newVersion;
-
-  indicateSaving();
-  try {
-    await setDoc(docRef('release_items', relId), { releaseVersion: newVersion, updatedAt: Date.now() }, { merge: true });
-    if (relItem && relItem.backlogId) {
-      const linkedDeploy = deployItems.find(d => d.fromBacklog?.id === relItem.backlogId || (relItem.jiraKey && d.jiraKey === relItem.jiraKey && d.name === relItem.name));
-      if (linkedDeploy) {
-        await setDoc(docRef('finished', linkedDeploy.id), { release: newVersion, updatedAt: Date.now() }, { merge: true });
-      }
-    }
-    if (relItem && oldVer !== newVersion) {
-      await recordActivity('UPDATE', relItem.jiraKey || relItem.sprint, relItem.name, `mengubah Release Version: "${oldVer || '-'}" -> "${newVersion}"`);
-    }
-    indicateSaved();
-    showToast(`Release Version diubah ke ${newVersion}`);
-  } catch (e) {
-    console.error('updateReleaseItemVersion error:', e);
-    if (relItem) relItem.releaseVersion = oldVer;
-    renderReleaseItemsView();
-    indicateSaveError(e);
-  }
-};
-
-window.handleReleaseNoteTyping = function(relId, value) {
-  if (!canEditAllTabs() || !db) return;
-  pendingReleaseNotesDraft[relId] = value;
-  const item = releaseItems.find(r => r.id === relId);
-  if (item) item.releaseNotes = value;
-
-  indicateSaving('Auto-Saving...');
-  if (releaseNoteTimers[relId]) clearTimeout(releaseNoteTimers[relId]);
-  releaseNoteTimers[relId] = setTimeout(() => {
-    flushReleaseNoteSave(relId);
-  }, 600);
-};
-
-window.flushReleaseNoteSave = async function(relId, isBlur = false) {
-  if (releaseNoteTimers[relId]) {
-    clearTimeout(releaseNoteTimers[relId]);
-    delete releaseNoteTimers[relId];
-  }
-  if (Object.prototype.hasOwnProperty.call(pendingReleaseNotesDraft, relId)) {
-    const value = pendingReleaseNotesDraft[relId];
-    const item = releaseItems.find(r => r.id === relId);
-    const prevSaved = Object.prototype.hasOwnProperty.call(lastSavedReleaseNotes, relId)
-      ? lastSavedReleaseNotes[relId]
-      : '';
-    if (value === prevSaved) {
-      delete pendingReleaseNotesDraft[relId];
-      indicateSaved();
-    } else {
-      try {
-        if (item) item.releaseNotes = value;
-        await setDoc(docRef('release_items', relId), { releaseNotes: value, updatedAt: Date.now() }, { merge: true });
-        lastSavedReleaseNotes[relId] = value;
-        if (pendingReleaseNotesDraft[relId] === value) {
-          delete pendingReleaseNotesDraft[relId];
-        }
-        await recordActivity('NOTES', item?.jiraKey || item?.sprint || '', item?.name || '', 'memperbarui Release Notes');
-        indicateSaved();
-      } catch (e) {
-        console.error('Release note save error:', e);
-        indicateSaveError(e);
-      }
-    }
-  }
-  if (isBlur && pendingReleaseRerender) {
-    pendingReleaseRerender = false;
-    renderReleaseItemsView();
-  }
-};
-
-window.removeReleaseItem = async function(relId) {
-  if (!canEditAllTabs() || !db) return;
-  indicateSaving('Removing...');
-  try {
-    if (releaseNoteTimers[relId]) {
-      clearTimeout(releaseNoteTimers[relId]);
-      delete releaseNoteTimers[relId];
-    }
-    delete pendingReleaseNotesDraft[relId];
-    delete lastSavedReleaseNotes[relId];
-    await deleteDoc(docRef('release_items', relId));
-    indicateSaved();
-    showToast('Item dihapus dari daftar Release Items');
-  } catch (e) {
-    console.error('removeReleaseItem error:', e);
-    indicateSaveError(e);
-  }
-};
-
-window.resetReleaseFilters = function() {
-  const s = document.getElementById('releaseSearchInput');
-  const v = document.getElementById('releaseVersionFilter');
-  const p = document.getElementById('releasePlatformFilter');
-  if (s) s.value = '';
-  if (v) v.value = 'ALL';
-  if (p) p.value = 'ALL';
-  clearGlobalFilters();
-};
-
-function getFilteredReleaseItems() {
-  const search = (document.getElementById('releaseSearchInput')?.value || '').toLowerCase().trim();
-  const verFilter = document.getElementById('releaseVersionFilter')?.value || 'ALL';
-  const platFilter = document.getElementById('releasePlatformFilter')?.value || 'ALL';
-
-  return releaseItems.filter(item => {
-    if (globalSprint !== 'ALL' && (item.sprint || '') !== globalSprint) return false;
-    if (globalRelease !== 'ALL' && (item.releaseVersion || '') !== globalRelease) return false;
-    if (verFilter !== 'ALL' && (item.releaseVersion || '') !== verFilter) return false;
-    const plats = item.fePlatforms || [];
-    if (platFilter === 'Android' && !plats.includes('Android')) return false;
-    if (platFilter === 'iOS' && !plats.includes('iOS')) return false;
-    if (platFilter === 'Both' && !(plats.includes('Android') && plats.includes('iOS'))) return false;
-    if (search) {
-      const hay = [item.name, item.jiraKey, item.sprint, item.releaseVersion, ...(item.feDevs || [])].join(' ').toLowerCase();
-      if (!hay.includes(search)) return false;
-    }
-    return true;
-  });
-}
-
-function renderReleaseItemsView() {
-  const activeEl = document.activeElement;
-  if (activeEl && activeEl.hasAttribute('data-release-note-id')) {
-    pendingReleaseRerender = true;
-    return;
-  }
-
-  const tbody = document.getElementById('releaseItemsTableBody');
-  const cardsEl = document.getElementById('releaseSummaryCards');
-  const filterSelect = document.getElementById('releaseVersionFilter');
-  if (!tbody) return;
-
-  const versionsList = releaseVersions.length > 0 ? releaseVersions : INITIAL_RELEASE_VERSIONS;
-  const versionNames = new Set(versionsList.map(v => v.version));
-  releaseItems.forEach(r => { if (r.releaseVersion) versionNames.add(r.releaseVersion); });
-  const sortedVersionNames = Array.from(versionNames).sort(compareNaturalDesc);
-
-  if (filterSelect) {
-    const prevVal = filterSelect.value || 'ALL';
-    filterSelect.innerHTML = `<option value="ALL">All Release Versions (${releaseItems.length})</option>` +
-      sortedVersionNames.map(v => {
-        const meta = versionsList.find(rv => rv.version === v);
-        const cnt = releaseItems.filter(r => r.releaseVersion === v).length;
-        return `<option value="${escapeAttr(v)}" ${prevVal === v ? 'selected' : ''}>${escapeHtml(v)}${meta?.targetMonth ? ` (${escapeHtml(meta.targetMonth)})` : ''} — ${cnt} items</option>`;
-      }).join('');
-  }
-
-  if (cardsEl) {
-    const nextVer = getDefaultNextReleaseVersion();
-    const nextMeta = versionsList.find(v => v.version === nextVer);
-    const nextCount = releaseItems.filter(r => r.releaseVersion === nextVer).length;
-    const androCount = releaseItems.filter(r => (r.fePlatforms || []).includes('Android')).length;
-    const iosCount = releaseItems.filter(r => (r.fePlatforms || []).includes('iOS')).length;
-
-    cardsEl.innerHTML = `
-      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
-        <div class="text-[11px] font-bold uppercase text-slate-400">Total FE Release Queue</div>
-        <div class="mt-1 text-2xl font-extrabold text-slate-900 dark:text-white">${releaseItems.length}</div>
-        <div class="text-[11px] text-slate-500 mt-0.5">Auto-synced dari Sprint Backlog Done</div>
-      </div>
-      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-axis-200 dark:border-axis-800/70 p-4 shadow-sm">
-        <div class="text-[11px] font-bold uppercase text-axis-600 dark:text-axis-400">Target ${escapeHtml(nextVer)}</div>
-        <div class="mt-1 text-2xl font-extrabold text-axis-700 dark:text-axis-300">${nextCount}</div>
-        <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(nextMeta?.targetMonth || 'Upcoming Release')}</div>
-      </div>
-      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
-        <div class="text-[11px] font-bold uppercase text-emerald-600 dark:text-emerald-400">Android FE Scope</div>
-        <div class="mt-1 text-2xl font-extrabold text-slate-900 dark:text-white">${androCount}</div>
-        <div class="text-[11px] text-slate-500 mt-0.5">Items dengan pengerjaan Android</div>
-      </div>
-      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
-        <div class="text-[11px] font-bold uppercase text-blue-600 dark:text-blue-400">iOS FE Scope</div>
-        <div class="mt-1 text-2xl font-extrabold text-slate-900 dark:text-white">${iosCount}</div>
-        <div class="text-[11px] text-slate-500 mt-0.5">Items dengan pengerjaan iOS</div>
-      </div>
-    `;
-  }
-
-  const filtered = getFilteredReleaseItems();
-
-  if (filtered.length === 0) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="9" class="px-6 py-12 text-center">
-          <div class="max-w-md mx-auto space-y-2">
-            <div class="text-sm font-bold text-slate-600 dark:text-slate-300">Belum ada FE Release Item di filter ini</div>
-            <p class="text-xs text-slate-400">Ubah status item yang memiliki pengerjaan <strong>Android / iOS</strong> di tab <strong>Sprint Backlog</strong> menjadi <strong>Done</strong>, maka item tersebut akan otomatis muncul di sini.</p>
-            <button type="button" onclick="resetReleaseFilters()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-axis-600 hover:bg-axis-700 text-white shadow-sm cursor-pointer transition">
-              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-              <span>Reset Filter Release</span>
-            </button>
-          </div>
-        </td>
-      </tr>`;
-    safeCreateIcons();
-    return;
-  }
-
-  const canEdit = canEditAllTabs();
-  tbody.innerHTML = filtered.map((item, idx) => {
-    const plats = item.fePlatforms || [];
-    const platBadges = plats.map(p => p === 'Android'
-      ? `<span class="px-2 py-0.5 rounded-md text-xs font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">🤖 Android</span>`
-      : `<span class="px-2 py-0.5 rounded-md text-xs font-bold bg-sky-50 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300 border border-sky-200 dark:border-sky-800">🍎 iOS</span>`
-    ).join(' ');
-
-    const devsHtml = (item.feDevs && item.feDevs.length > 0)
-      ? item.feDevs.map(d => `<span class="inline-block px-1.5 py-0.5 m-0.5 rounded bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(d)}</span>`).join('')
-      : '<span class="text-xs text-slate-500 dark:text-slate-400">—</span>';
-
-    return `
-      <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-        <td class="px-4 py-3 text-center font-semibold font-mono text-slate-500 dark:text-slate-400">${idx + 1}</td>
-        <td class="px-4 py-3">
-          <div class="font-semibold text-slate-900 dark:text-white leading-snug">${escapeHtml(item.name)}</div>
-          ${item.jiraKey ? `<div class="mt-1">${renderJiraLink(item.jiraKey)}</div>` : ''}
-        </td>
-        <td class="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600 dark:text-slate-300">${escapeHtml(item.sprint || '—')}</td>
-        <td class="px-3 py-3 whitespace-nowrap">${platBadges || '<span class="text-xs text-slate-500 dark:text-slate-400">FE</span>'}</td>
-        <td class="px-3 py-3">${devsHtml}</td>
-        <td class="px-3 py-3 whitespace-nowrap text-xs text-slate-600 dark:text-slate-300">${escapeHtml(item.category || 'Uncategorized')}</td>
-        <td class="px-3 py-3 whitespace-nowrap">
-          <select ${canEdit ? '' : 'disabled'} data-release-ver-id="${escapeAttr(item.id)}" aria-label="Versi release untuk ${escapeAttr(item.name)}"
-            class="inline-select w-full px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-axis-50 dark:bg-axis-950/50 text-axis-800 dark:text-axis-200 border border-axis-200 dark:border-axis-800 cursor-pointer focus:outline-none focus:ring-2 focus:ring-axis-500 disabled:opacity-75 disabled:cursor-not-allowed">
-            ${sortedVersionNames.map(v => {
-              const meta = versionsList.find(rv => rv.version === v);
-              return `<option value="${escapeAttr(v)}" ${item.releaseVersion === v ? 'selected' : ''}>${escapeHtml(v)}${meta?.targetMonth ? ` (${escapeHtml(meta.targetMonth)})` : ''}</option>`;
-            }).join('')}
-          </select>
-        </td>
-        <td class="px-3 py-3">
-          <input type="text" ${canEdit ? '' : 'disabled'} value="${escapeAttr(item.releaseNotes || '')}" data-release-note-id="${escapeAttr(item.id)}" aria-label="Catatan release untuk ${escapeAttr(item.name)}" placeholder="Catatan release..."
-            class="w-full px-2.5 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500 disabled:opacity-75" />
-        </td>
-        <td class="px-4 py-3 text-right whitespace-nowrap">
-          ${canEdit ? `
-            <button type="button" data-action="remove-release" data-id="${escapeAttr(item.id)}" aria-label="Hapus ${escapeAttr(item.name)} dari Release Items" class="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer" title="Hapus dari Release Items">
-              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-            </button>
-          ` : `
-            <span class="text-xs text-slate-500 dark:text-slate-400">View Only</span>
-          `}
-        </td>
-      </tr>`;
-  }).join('');
-
-  safeCreateIcons();
-}
-window.renderReleaseItemsView = renderReleaseItemsView;
-
-window.openReleaseVersionModal = function() {
-  if (!canEditAllTabs()) {
-    showToast('Hanya Admin & AO yang dapat mengelola Release Version.');
-    return;
-  }
-  renderReleaseVersionModalList();
-  const modal = document.getElementById('releaseVersionModal');
-  if (modal) {
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-  }
-  safeCreateIcons();
-};
-
-window.closeReleaseVersionModal = function() {
-  const modal = document.getElementById('releaseVersionModal');
-  if (modal) {
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
-  }
-};
-
-function renderReleaseVersionModalList() {
-  const container = document.getElementById('releaseVersionList');
-  if (!container) return;
-  const list = releaseVersions.length > 0 ? releaseVersions : INITIAL_RELEASE_VERSIONS;
-  container.innerHTML = list.map(rv => `
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3.5 rounded-xl border ${rv.isNextRelease ? 'bg-axis-50/80 dark:bg-axis-950/35 border-axis-300 dark:border-axis-700' : 'bg-white dark:bg-[#161d2e] border-slate-200 dark:border-slate-700'}">
-      <div>
-        <div class="flex items-center gap-2">
-          <span class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">${escapeHtml(rv.version)}</span>
-          ${rv.isNextRelease
-            ? '<span class="px-2 py-0.5 rounded-md text-xs font-extrabold bg-axis-600 text-white">NEXT RELEASE DEFAULT</span>'
-            : `<button type="button" data-rel-action="default" data-id="${escapeAttr(rv.id)}" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-axis-100 dark:hover:bg-axis-950/60 text-slate-700 dark:text-slate-200 cursor-pointer">Jadikan Next Release</button>`}
-        </div>
-        <div class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Target: <strong>${escapeHtml(rv.targetMonth || 'Belum ditentukan')}</strong></div>
-      </div>
-      <div class="flex items-center gap-2">
-        <input type="text" value="${escapeAttr(rv.targetMonth || '')}" placeholder="Target bulan..." data-rel-target-id="${escapeAttr(rv.id)}" aria-label="Target bulan untuk ${escapeAttr(rv.version)}"
-          class="px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-axis-500" />
-      </div>
-    </div>
-  `).join('');
-}
-
-window.handleAddReleaseVersion = async function(e) {
-  e.preventDefault();
-  if (!canEditAllTabs() || !db) return;
-  const ver = (document.getElementById('newRelVersion')?.value || '').trim();
-  const target = (document.getElementById('newRelTarget')?.value || '').trim();
-  if (!ver) return;
-
-  indicateSaving('Saving Release Version...');
-  try {
-    const existing = releaseVersions.find(r => r.version === ver);
-    const docId = existing ? existing.id : sanitizeDocId(ver);
-    await setDoc(docRef('release_versions', docId), {
-      id: docId,
-      version: ver,
-      targetMonth: target,
-      isNextRelease: existing ? existing.isNextRelease : (releaseVersions.length === 0)
-    });
-
-    document.getElementById('newRelVersion').value = '';
-    document.getElementById('newRelTarget').value = '';
-    indicateSaved();
-    showToast(`Release ${ver} berhasil ditambahkan`);
-  } catch (err) {
-    console.error('handleAddReleaseVersion error:', err);
-    indicateSaveError(err);
-  }
-};
-
-window.setDefaultNextRelease = async function(id) {
-  if (!canEditAllTabs() || !db) return;
-  indicateSaving();
-  try {
-    const batch = writeBatch(db);
-    const list = releaseVersions.length > 0 ? releaseVersions : INITIAL_RELEASE_VERSIONS;
-    const targetRv = list.find(r => r.id === id);
-    for (const rv of list) {
-      batch.set(docRef('release_versions', rv.id), { ...rv, isNextRelease: rv.id === id }, { merge: true });
-    }
-    await batch.commit();
-    indicateSaved();
-    showToast(`Next Release default diatur ke ${targetRv?.version || id}`);
-  } catch (e) {
-    indicateSaveError(e);
-  }
-};
-
-window.updateReleaseVersionTarget = async function(id, targetMonth) {
-  if (!canEditAllTabs() || !db) return;
-  indicateSaving();
-  try {
-    const rv = releaseVersions.find(r => r.id === id) || INITIAL_RELEASE_VERSIONS.find(r => r.id === id);
-    await setDoc(docRef('release_versions', id), { ...(rv || { id, version: id }), targetMonth }, { merge: true });
-    indicateSaved();
-    showToast(`Target bulan ${rv?.version || id} diperbarui`);
-  } catch (e) {
     indicateSaveError(e);
   }
 };
@@ -6036,12 +3732,7 @@ window.confirmResetData = function() {
   openConfirmModal('Reset Workspace Data', 'Restore all Sprint Backlog, Deploy Items, Release Versions & Sprint Schedules back to initial Google Sheet seed data?', 'Reset Data', async () => {
     indicateSaving('Resetting Workspace...');
     try {
-      Object.keys(noteTimers).forEach(k => { clearTimeout(noteTimers[k]); delete noteTimers[k]; });
-      Object.keys(releaseNoteTimers).forEach(k => { clearTimeout(releaseNoteTimers[k]); delete releaseNoteTimers[k]; });
-      Object.keys(pendingNotesDraft).forEach(k => delete pendingNotesDraft[k]);
-      Object.keys(pendingReleaseNotesDraft).forEach(k => delete pendingReleaseNotesDraft[k]);
-      Object.keys(lastSavedNotes).forEach(k => delete lastSavedNotes[k]);
-      Object.keys(lastSavedReleaseNotes).forEach(k => delete lastSavedReleaseNotes[k]);
+      clearPendingNotesAndTimers();
 
       const ops = [
         ...backlogItems.map(item => ({ type: 'delete', ref: docRef('backlog', item.id) })),
@@ -6182,7 +3873,7 @@ window.exportActiveTabCSV = function() {
   } else if (activeTab === 'releases') {
     filename = 'axisnet_release_items.csv';
     headers = ['No', 'Feature / Backlog Item', 'Sprint', 'JIRA Key', 'FE Platforms', 'FE Developers', 'Category', 'Release Version', 'Release Notes'];
-    rows = getFilteredReleaseItems().map((i, idx) => [
+    rows = getFilteredReleaseItems(ctx).map((i, idx) => [
       idx + 1, i.name, i.sprint, i.jiraKey, (i.fePlatforms || []).join(', '), (i.feDevs || []).join(', '), i.category, i.releaseVersion, i.releaseNotes
     ]);
   } else {
@@ -6247,7 +3938,7 @@ window.toggleTheme = function() {
   const html = document.documentElement;
   const isDark = html.classList.contains('dark');
   applyTheme(!isDark, true);
-  if (activeTab === 'dashboard' && dashboardInitialized) renderDashboard();
+  if (activeTab === 'dashboard' && dashboardInitialized) renderDashboard(ctx);
 };
 
 (function initTheme() {
@@ -6304,19 +3995,6 @@ function renderStatusBadge(status) {
   return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${map[status] || map['To Do']}">${escapeHtml(status || 'To Do')}</span>`;
 }
 
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
-
-function escapeAttr(str) {
-  return escapeHtml(str);
-}
-
 // =========================================================================
 // 18. EVENT DELEGATION & KEYBOARD SHORTCUTS (SAFE FROM INLINE QUOTE XSS)
 // =========================================================================
@@ -6340,13 +4018,16 @@ document.addEventListener('keydown', (e) => {
     closePickerPopover();
     closeBacklogModal();
     closeNotesModal();
-    closeFinishedModal();
+    window.closeFinishedModal?.();
     closeSprintSettingsModal();
-    closeReleaseVersionModal();
+    window.closeReleaseVersionModal?.();
     closeStandupModal();
     closeCarryOverModal();
     closeJiraSettingsModal();
-    closeStoredItemsModal();
+    window.closeStoredItemsModal?.();
+    window.closeRosterSettingsModal?.();
+    window.closeWorkspaceBackupModal?.();
+    window.closeImportCsvModal?.();
     closeConfirmModal();
     window.closeBrandDoodlePopover?.();
     window.closeUiStudioPopover?.();
@@ -6405,19 +4086,19 @@ document.addEventListener('click', (e) => {
   if (!target) return;
 
   if (target.hasAttribute('data-kpi-drill')) {
-    drillDownKPI(target.getAttribute('data-kpi-drill'));
+    window.drillDownKPI?.(target.getAttribute('data-kpi-drill'));
     return;
   }
   if (target.hasAttribute('data-drill-category')) {
-    drillDownCategory(target.getAttribute('data-drill-category'));
+    window.drillDownCategory?.(target.getAttribute('data-drill-category'));
     return;
   }
   if (target.hasAttribute('data-drill-status')) {
-    drillDownStatus(target.getAttribute('data-drill-status'));
+    window.drillDownStatus?.(target.getAttribute('data-drill-status'));
     return;
   }
   if (target.hasAttribute('data-pic-card')) {
-    filterBacklogByPic(target.getAttribute('data-pic-card'));
+    window.filterBacklogByPic?.(target.getAttribute('data-pic-card'));
     return;
   }
   if (target.hasAttribute('data-dev-picker-id')) {
@@ -6437,7 +4118,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (target.hasAttribute('data-jump-backlog')) {
-    jumpToBacklogItem(target.getAttribute('data-jump-backlog'));
+    window.jumpToBacklogItem?.(target.getAttribute('data-jump-backlog'));
     return;
   }
   if (target.hasAttribute('data-note-stamp-id')) {
@@ -6470,30 +4151,30 @@ document.addEventListener('click', (e) => {
   if (action === 'edit-backlog') openBacklogModal(id);
   else if (action === 'move-deploy') moveBacklogToFinished(id, false);
   else if (action === 'delete-backlog') confirmDeleteBacklog(id);
-  else if (action === 'store-deploy') storeDeployItem(id);
-  else if (action === 'restore-stored') restoreStoredItem(id);
+  else if (action === 'store-deploy') window.storeDeployItem?.(id);
+  else if (action === 'restore-stored') window.restoreStoredItem?.(id);
   else if (action === 'restore-finished') restoreFinishedToBacklog(id);
-  else if (action === 'edit-finished') openFinishedModal(id);
+  else if (action === 'edit-finished') window.openFinishedModal?.(id);
   else if (action === 'delete-finished') confirmDeleteFinished(id);
   else if (action === 'remove-release') {
     const relItem = releaseItems.find(r => r.id === id);
-    openConfirmModal('Hapus Release Item', `Hapus "${relItem?.name || 'item ini'}" dari daftar Release Items?`, 'Hapus', () => removeReleaseItem(id));
+    openConfirmModal('Hapus Release Item', `Hapus "${relItem?.name || 'item ini'}" dari daftar Release Items?`, 'Hapus', () => window.removeReleaseItem?.(id));
   }
 
   const adminAct = target.getAttribute('data-admin-action');
   const email = target.getAttribute('data-email');
-  if (adminAct === 'approve') approveUserWithRole(email, target.getAttribute('data-role') || 'dev');
+  if (adminAct === 'approve') window.approveUserWithRole?.(email, target.getAttribute('data-role') || 'dev');
   else if (adminAct === 'reject') {
-    openConfirmModal('Tolak / Revoke Akses', `Tolak atau cabut akses dashboard untuk ${email}?`, 'Revoke', () => rejectUser(email));
+    openConfirmModal('Tolak / Revoke Akses', `Tolak atau cabut akses dashboard untuk ${email}?`, 'Revoke', () => window.rejectUser?.(email));
   } else if (adminAct === 'relogin') {
-    openConfirmModal('Paksa Login Ulang', `Paksa ${email} melakukan login ulang pada akses berikutnya?`, 'Paksa Re-login', () => forceUserRelogin(email));
-  } else if (adminAct === 'resend-email') resendApprovalEmail(email);
+    openConfirmModal('Paksa Login Ulang', `Paksa ${email} melakukan login ulang pada akses berikutnya?`, 'Paksa Re-login', () => window.forceUserRelogin?.(email));
+  } else if (adminAct === 'resend-email') window.resendApprovalEmail?.(email);
 
   if (target.getAttribute('data-sprint-action') === 'activate') {
     setActiveSprint(target.getAttribute('data-id'));
   }
   if (target.getAttribute('data-rel-action') === 'default') {
-    setDefaultNextRelease(target.getAttribute('data-id'));
+    window.setDefaultNextRelease?.(target.getAttribute('data-id'));
   }
 });
 
@@ -6508,17 +4189,17 @@ document.addEventListener('change', (e) => {
   } else if (target.hasAttribute('data-figma-status-id')) {
     updateFigmaStatus(target.getAttribute('data-figma-status-id'), target.value === 'need');
   } else if (target.hasAttribute('data-deploy-select-id')) {
-    updateFinishedField(target.getAttribute('data-deploy-select-id'), target.getAttribute('data-deploy-select-field'), target.value);
+    window.updateFinishedField?.(target.getAttribute('data-deploy-select-id'), target.getAttribute('data-deploy-select-field'), target.value);
   } else if (target.hasAttribute('data-deploy-date-id')) {
-    updateFinishedField(target.getAttribute('data-deploy-date-id'), 'deploymentDate', target.value);
+    window.updateFinishedField?.(target.getAttribute('data-deploy-date-id'), 'deploymentDate', target.value);
   } else if (target.hasAttribute('data-release-ver-id')) {
-    updateReleaseItemVersion(target.getAttribute('data-release-ver-id'), target.value);
+    window.updateReleaseItemVersion?.(target.getAttribute('data-release-ver-id'), target.value);
   } else if (target.hasAttribute('data-admin-role-email')) {
-    changeUserRole(target.getAttribute('data-admin-role-email'), target.value);
+    window.changeUserRole?.(target.getAttribute('data-admin-role-email'), target.value);
   } else if (target.hasAttribute('data-sprint-date')) {
     updateSprintDates(target.getAttribute('data-id'), target.getAttribute('data-sprint-date'), target.value);
   } else if (target.hasAttribute('data-rel-target-id')) {
-    updateReleaseVersionTarget(target.getAttribute('data-rel-target-id'), target.value);
+    window.updateReleaseVersionTarget?.(target.getAttribute('data-rel-target-id'), target.value);
   }
 });
 
@@ -6527,7 +4208,7 @@ document.addEventListener('input', (e) => {
   if (target.hasAttribute('data-backlog-note-id')) {
     handleNoteTyping(target.getAttribute('data-backlog-note-id'), target.value);
   } else if (target.hasAttribute('data-release-note-id')) {
-    handleReleaseNoteTyping(target.getAttribute('data-release-note-id'), target.value);
+    window.handleReleaseNoteTyping?.(target.getAttribute('data-release-note-id'), target.value);
   }
 });
 
@@ -6536,7 +4217,7 @@ document.addEventListener('focusout', (e) => {
   if (target.hasAttribute('data-backlog-note-id')) {
     flushNoteSave(target.getAttribute('data-backlog-note-id'), true);
   } else if (target.hasAttribute('data-release-note-id')) {
-    flushReleaseNoteSave(target.getAttribute('data-release-note-id'), true);
+    window.flushReleaseNoteSave?.(target.getAttribute('data-release-note-id'), true);
   }
 });
 
@@ -6579,9 +4260,163 @@ window.addEventListener('beforeunload', () => {
   try { removeMyPresence(); } catch (e) {}
 });
 
+const ctx = {
+  get currentUserProfile() { return currentUserProfile; },
+  set currentUserProfile(v) { currentUserProfile = v; },
+  get backlogItems() { return backlogItems; },
+  set backlogItems(v) { backlogItems = v; },
+  get deployItems() { return deployItems; },
+  set deployItems(v) { deployItems = v; },
+  get storedDeployItems() { return storedDeployItems; },
+  set storedDeployItems(v) { storedDeployItems = v; },
+  get releaseItems() { return releaseItems; },
+  set releaseItems(v) { releaseItems = v; },
+  get releaseVersions() { return releaseVersions; },
+  set releaseVersions(v) { releaseVersions = v; },
+  get sprintSchedules() { return sprintSchedules; },
+  set sprintSchedules(v) { sprintSchedules = v; },
+  get allUsers() { return allUsers; },
+  set allUsers(v) { allUsers = v; },
+  get liveVisitors() { return liveVisitors; },
+  get loginLogs() { return loginLogs; },
+  get activityLogs() { return activityLogs; },
+  get workspaceSettings() { return workspaceSettings; },
+  set workspaceSettings(v) { workspaceSettings = v; },
+  get emailNotifSettings() { return emailNotifSettings; },
+  set emailNotifSettings(v) { emailNotifSettings = v; },
+  get globalSprint() { return globalSprint; },
+  set globalSprint(v) { globalSprint = v; },
+  get globalRelease() { return globalRelease; },
+  set globalRelease(v) { globalRelease = v; },
+  get backlogViewMode() { return backlogViewMode; },
+  get workloadDisciplineFilter() { return workloadDisciplineFilter; },
+  set workloadDisciplineFilter(v) { workloadDisciplineFilter = v; },
+  get autoAssignNextRelease() { return autoAssignNextRelease; },
+  set autoAssignNextRelease(v) { autoAssignNextRelease = v; },
+  get pendingReleaseRerender() { return pendingReleaseRerender; },
+  set pendingReleaseRerender(v) { pendingReleaseRerender = v; },
+  releaseNoteTimers,
+  pendingReleaseNotesDraft,
+  lastSavedReleaseNotes,
+  isAdmin,
+  canEditAllTabs,
+  canEditDeployItems,
+  getUserRole,
+  saveViewState,
+  resetLocalBacklogFilters,
+  getFilteredBacklog,
+  getFilteredBacklogForView,
+  getFilteredFinished,
+  getActiveSprintObj,
+  getDefaultNextReleaseVersion,
+  getDefaultDashboardUrl,
+  defaultEmailNotifSettings,
+  commitBatchedOps,
+  recordActivity,
+  logAuthEvent,
+  indicateSaving,
+  indicateSaved,
+  indicateSaveError,
+  showToast,
+  safeCreateIcons,
+  openConfirmModal,
+  refreshAllViews,
+  updateMyTasksButtonUI,
+  renderJiraLink,
+  renderStatusBadge,
+  clearPendingNotesAndTimers
+};
+
+initRosterModule(ctx);
+initDataPortabilityModule(ctx);
+initAdminModule(ctx);
+initDashboardModule(ctx);
+initDeployModule(ctx);
+initReleasesModule(ctx);
+
 bindGlobalBrandingControls();
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => bootstrapFirebaseAuth());
 } else {
   bootstrapFirebaseAuth();
 }
+
+export const __test = {
+  escapeAttr,
+  formatLocalIsoDate,
+  commitBatchedOps,
+  renderPendingScreen,
+  renderDashboard: () => renderDashboard(ctx),
+  renderBacklogTable,
+  mapAuthError,
+  sendApprovalEmailNotification: (targetUser, role, options = {}) => sendApprovalEmailNotification(targetUser, role, options, ctx),
+  applyTheme,
+  toggleTheme: window.toggleTheme,
+  applyNotesColumnPrefs,
+  toggleFreezeNotes: window.toggleFreezeNotes,
+  toggleWideNotes: window.toggleWideNotes,
+  formatDsDateStamp,
+  insertDsStampForBacklog: window.insertDsStampForBacklog,
+  openNotesModal: window.openNotesModal,
+  closeNotesModal: window.closeNotesModal,
+  saveNotesModal: window.saveNotesModal,
+  normalizeFigmaUrlInput,
+  isFigmaNeeded,
+  renderFigmaCell,
+  updateFigmaStatus: window.updateFigmaStatus,
+  saveFigmaUrl: window.saveFigmaUrl,
+  openDevPicker: window.openDevPicker,
+  openUiDesignerPicker: window.openUiDesignerPicker,
+  toggleDevChoice: window.toggleDevChoice,
+  updateBacklogField: window.updateBacklogField,
+  handleGoogleAuth: window.handleGoogleAuth,
+  handleEmailSignIn: window.handleEmailSignIn,
+  handleEmailSignUp: window.handleEmailSignUp,
+  handleForgotPassword: window.handleForgotPassword,
+  switchAuthMode: window.switchAuthMode,
+  recheckPendingApprovalStatus: window.recheckPendingApprovalStatus,
+  approveUserWithRole: window.approveUserWithRole,
+  saveEmailNotificationSettings: window.saveEmailNotificationSettings,
+  updateHeaderForUser,
+  canEditGlobalBranding,
+  buildGlobalBrandingPayload,
+  handleLogout: window.handleLogout,
+  getBacklogItems: () => backlogItems,
+  getDeployItems: () => deployItems,
+  setCurrentUserProfile: (p) => { currentUserProfile = p; },
+  setDashboardInitialized: (v) => { dashboardInitialized = v; },
+  setFilters: (s) => { globalSprint = s; },
+  DEV_OPTIONS,
+  UI_DESIGNER_OPTIONS,
+  applyRosterSettings,
+  resetLocalRosterToDefaults,
+  populateUiDesignerSelect,
+  openRosterSettingsModal: window.openRosterSettingsModal,
+  closeRosterSettingsModal: window.closeRosterSettingsModal,
+  addRosterMember: window.addRosterMember,
+  removeRosterMember: window.removeRosterMember,
+  saveRosterSettings: window.saveRosterSettings,
+  buildWorkspaceBackupObject: () => buildWorkspaceBackupObject(ctx),
+  parseWorkspaceBackupJson,
+  openWorkspaceBackupModal: window.openWorkspaceBackupModal,
+  closeWorkspaceBackupModal: window.closeWorkspaceBackupModal,
+  handleBackupJsonFileSelect: window.handleBackupJsonFileSelect,
+  executeWorkspaceBackupRestore: window.executeWorkspaceBackupRestore,
+  parseCsvText,
+  mapCsvRowsToBacklogItems,
+  openImportCsvModal: window.openImportCsvModal,
+  closeImportCsvModal: window.closeImportCsvModal,
+  handleImportCsvFileSelect: window.handleImportCsvFileSelect,
+  executeImportCsv: window.executeImportCsv,
+  updateBrowserTabTitle,
+  BASE_DOCUMENT_TITLE,
+  updateAdminBadgesAndLists: window.updateAdminBadgesAndLists,
+  setAllUsers: (u) => { allUsers = u; },
+  getAllUsers: () => allUsers,
+  setSprintSchedules: (s) => { sprintSchedules = s; },
+  setReleaseVersions: (r) => { releaseVersions = r; },
+  setBacklogItems: (b) => { backlogItems = b; },
+  setDeployItems: (d) => { deployItems = d; },
+  setReleaseItems: (r) => { releaseItems = r; },
+  setStoredDeployItems: (s) => { storedDeployItems = s; }
+};

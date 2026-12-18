@@ -1,0 +1,1137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { registerHooks } from 'node:module';
+
+const REPO_DIR = path.resolve(import.meta.dirname, '..');
+const htmlText = fs.readFileSync(path.join(REPO_DIR, 'public/index.html'), 'utf8');
+const allHtmlIds = [...new Set([...htmlText.matchAll(/\bid=["']([^"']+)["']/g)].map((m) => m[1]))];
+
+// ---------------------------------------------------------------------------
+// 1. Minimal DOM, localStorage, fetch, Chart, Lucide mocks before app.js boot
+// ---------------------------------------------------------------------------
+class MockClassList {
+  constructor(initial = '') {
+    this._set = new Set(initial.split(/\s+/).filter(Boolean));
+  }
+  add(...tokens) { tokens.forEach((t) => t && this._set.add(t)); }
+  remove(...tokens) { tokens.forEach((t) => this._set.delete(t)); }
+  toggle(token, force) {
+    if (force === undefined) {
+      if (this._set.has(token)) { this._set.delete(token); return false; }
+      this._set.add(token); return true;
+    }
+    if (force) { this._set.add(token); return true; }
+    this._set.delete(token); return false;
+  }
+  contains(token) { return this._set.has(token); }
+  toString() { return [...this._set].join(' '); }
+}
+
+class MockElement {
+  constructor(tagName = 'div', id = '') {
+    this.tagName = tagName.toUpperCase();
+    this.id = id;
+    this._innerHTML = '';
+    this._textContent = '';
+    this.value = '';
+    this.checked = false;
+    this.disabled = false;
+    this.href = '';
+    this.src = '';
+    this.download = '';
+    this.children = [];
+    this.parentElement = null;
+    this.style = {};
+    this.attributes = new Map();
+    if (id) this.attributes.set('id', id);
+    this.listeners = new Map();
+    this._rect = { top: 120, left: 240, right: 360, bottom: 152, width: 120, height: 32 };
+    this.offsetWidth = 240;
+    this.offsetHeight = 180;
+    this.classList = new MockClassList();
+    this.dataset = new Proxy({}, {
+      get: (t, prop) => t[prop],
+      set: (t, prop, val) => { t[prop] = String(val); return true; }
+    });
+  }
+  get className() { return this.classList.toString(); }
+  set className(val) { this.classList = new MockClassList(String(val || '')); }
+  get innerHTML() { return this._innerHTML; }
+  set innerHTML(val) {
+    this._innerHTML = String(val ?? '');
+    this._textContent = this._innerHTML.replace(/<[^>]+>/g, '');
+  }
+  get textContent() { return this._textContent; }
+  set textContent(val) {
+    this._textContent = String(val ?? '');
+    this._innerHTML = this._textContent;
+  }
+  get innerText() { return this._textContent; }
+  set innerText(val) { this.textContent = val; }
+  setAttribute(k, v) {
+    this.attributes.set(k, String(v));
+    if (k === 'id') this.id = String(v);
+    if (k === 'class') this.className = String(v);
+    if (k.startsWith('data-')) {
+      const camel = k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+      this.dataset[camel] = String(v);
+    }
+  }
+  getAttribute(k) { return this.attributes.get(k) ?? null; }
+  hasAttribute(k) { return this.attributes.has(k); }
+  removeAttribute(k) { this.attributes.delete(k); }
+  addEventListener(type, fn) {
+    if (!this.listeners.has(type)) this.listeners.set(type, []);
+    this.listeners.get(type).push(fn);
+  }
+  removeEventListener(type, fn) {
+    const arr = this.listeners.get(type) || [];
+    this.listeners.set(type, arr.filter((f) => f !== fn));
+  }
+  dispatchEvent(evt) {
+    for (const fn of this.listeners.get(evt.type) || []) fn(evt);
+  }
+  appendChild(child) {
+    child.parentElement = this;
+    this.children.push(child);
+    return child;
+  }
+  removeChild(child) {
+    this.children = this.children.filter((c) => c !== child);
+    child.parentElement = null;
+  }
+  remove() {
+    if (this.parentElement) this.parentElement.removeChild(this);
+  }
+  insertAdjacentHTML() {}
+  focus() {}
+  select() {}
+  click() {}
+  getBoundingClientRect() { return { ...this._rect }; }
+  getContext() { return {}; }
+  closest(selector) {
+    const parts = selector.split(',').map((s) => s.trim());
+    let cur = this;
+    while (cur) {
+      for (const sel of parts) {
+        if (sel.startsWith('#') && cur.id === sel.slice(1)) return cur;
+        if (sel.startsWith('.') && cur.classList.contains(sel.slice(1))) return cur;
+        if (sel.startsWith('[')) {
+          const m = sel.match(/^\[([^=\]]+)(?:=["']?([^"'\]]+)["']?)?\]$/);
+          if (m && cur.hasAttribute(m[1]) && (m[2] === undefined || cur.getAttribute(m[1]) === m[2])) return cur;
+        }
+        if (/^[a-zA-Z]+$/.test(sel) && cur.tagName === sel.toUpperCase()) return cur;
+      }
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+  querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+  querySelectorAll(selector) {
+    const res = [];
+    const visit = (node) => {
+      for (const ch of node.children || []) {
+        if (selector.startsWith('#') && ch.id === selector.slice(1)) res.push(ch);
+        else if (selector.startsWith('.') && ch.classList.contains(selector.slice(1))) res.push(ch);
+        visit(ch);
+      }
+    };
+    visit(this);
+    return res;
+  }
+}
+
+const elementMap = new Map();
+const bodyEl = new MockElement('body', '');
+const docEl = new MockElement('html', '');
+docEl.appendChild(bodyEl);
+
+for (const id of allHtmlIds) {
+  const el = new MockElement('div', id);
+  if (id === 'pendingMessage') {
+    const m = htmlText.match(/id="pendingMessage"[^>]*>([\s\S]*?)<\/p>/);
+    if (m) el.innerHTML = m[1].trim();
+  }
+  bodyEl.appendChild(el);
+  elementMap.set(id, el);
+}
+
+const mockListeners = {
+  authCallback: null,
+  snapshots: [],
+  writes: [],
+  batches: [],
+  nextWriteError: null,
+  nextPopupUser: null,
+  emailAuthCalls: [],
+  docOverrides: new Map(),
+  getDocsCalls: [],
+  fetchCalls: [],
+  nextFetchImpl: null
+};
+globalThis.__verifyMocks = mockListeners;
+
+globalThis.fetch = async (url, options = {}) => {
+  mockListeners.fetchCalls.push({ url: String(url), options });
+  if (typeof mockListeners.nextFetchImpl === 'function') {
+    return mockListeners.nextFetchImpl(url, options);
+  }
+  return { ok: true, status: 200, text: async () => 'OK' };
+};
+
+const localStore = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (localStore.has(k) ? localStore.get(k) : null),
+  setItem: (k, v) => localStore.set(k, String(v)),
+  removeItem: (k) => localStore.delete(k),
+  clear: () => localStore.clear()
+};
+
+globalThis.document = {
+  title: 'AXISNET Sprint & Release Management Dashboard',
+  documentElement: docEl,
+  body: bodyEl,
+  readyState: 'complete',
+  activeElement: null,
+  visibilityState: 'visible',
+  getElementById: (id) => (elementMap.has(id) ? elementMap.get(id) : null),
+  createElement: (tag) => new MockElement(tag),
+  createTextNode: (t) => ({ textContent: t }),
+  querySelector: (sel) => {
+    if (sel.startsWith('#')) return elementMap.get(sel.slice(1)) || null;
+    if (sel === 'html') return docEl;
+    if (sel === 'body') return bodyEl;
+    return bodyEl.querySelector(sel);
+  },
+  querySelectorAll: (sel) => {
+    if (sel.startsWith('#')) {
+      const e = elementMap.get(sel.slice(1));
+      return e ? [e] : [];
+    }
+    return bodyEl.querySelectorAll(sel);
+  },
+  addEventListener: (t, fn) => docEl.addEventListener(t, fn),
+  removeEventListener: (t, fn) => docEl.removeEventListener(t, fn)
+};
+
+class MockChart {
+  constructor(ctx, cfg) {
+    this.ctx = ctx;
+    this.config = cfg;
+  }
+  destroy() {}
+  update() {}
+}
+globalThis.Chart = MockChart;
+globalThis.lucide = { createIcons: () => {} };
+globalThis.requestAnimationFrame = (cb) => { cb(); return 1; };
+globalThis.Blob = globalThis.Blob || class MockBlob { constructor(parts, opts) { this.parts = parts; this.type = opts?.type || ''; } };
+if (!globalThis.URL) globalThis.URL = {};
+globalThis.URL.createObjectURL = () => 'blob:mock-url';
+globalThis.URL.revokeObjectURL = () => {};
+
+globalThis.window = globalThis;
+Object.assign(globalThis, {
+  innerWidth: 1440,
+  innerHeight: 900,
+  scrollY: 0,
+  scrollX: 0,
+  Chart: MockChart,
+  lucide: globalThis.lucide,
+  Element: MockElement,
+  HTMLElement: MockElement,
+  location: {
+    href: 'https://nebulatestingkeren1-ai.github.io/axisnet-sprint-dashboard/',
+    origin: 'https://nebulatestingkeren1-ai.github.io',
+    pathname: '/axisnet-sprint-dashboard/',
+    search: ''
+  },
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  matchMedia: () => ({ matches: false, addEventListener: () => {} })
+});
+
+// ---------------------------------------------------------------------------
+// 2. Intercept Firebase CDN imports via Node 22 registerHooks (zero temp copies)
+// ---------------------------------------------------------------------------
+const FIREBASE_MOCK_SOURCES = {
+  'mock:///firebase-app.mjs': `
+export function initializeApp(config) {
+  return { name: 'mock-app', options: config };
+}
+`,
+  'mock:///firebase-auth.mjs': `
+export function getAuth() {
+  return { currentUser: null, async authStateReady() {} };
+}
+export class GoogleAuthProvider {
+  setCustomParameters() {}
+}
+export async function signInWithPopup(auth) {
+  const user = globalThis.__verifyMocks.nextPopupUser || {
+    uid: 'u1',
+    email: 'admin@axisnet.test',
+    displayName: 'Admin Tester',
+    photoURL: '',
+    providerData: [{ providerId: 'google.com' }]
+  };
+  globalThis.__verifyMocks.nextPopupUser = null;
+  if (auth) auth.currentUser = user;
+  return { user };
+}
+export async function signInWithEmailAndPassword(auth, email, password) {
+  globalThis.__verifyMocks.emailAuthCalls.push({ op: 'signIn', email, password });
+  const user = {
+    uid: 'pw-' + email,
+    email,
+    displayName: 'Budi Santoso',
+    photoURL: '',
+    providerData: [{ providerId: 'password' }]
+  };
+  if (auth) auth.currentUser = user;
+  return { user };
+}
+export async function createUserWithEmailAndPassword(auth, email, password) {
+  globalThis.__verifyMocks.emailAuthCalls.push({ op: 'signUp', email, password });
+  const user = {
+    uid: 'pw-' + email,
+    email,
+    displayName: '',
+    photoURL: '',
+    providerData: [{ providerId: 'password' }]
+  };
+  if (auth) auth.currentUser = user;
+  return { user };
+}
+export async function updateProfile(user, patch) {
+  globalThis.__verifyMocks.emailAuthCalls.push({ op: 'updateProfile', email: user?.email, patch });
+  if (user && patch && 'displayName' in patch) user.displayName = patch.displayName;
+}
+export async function sendPasswordResetEmail(auth, email) {
+  globalThis.__verifyMocks.emailAuthCalls.push({ op: 'resetPassword', email });
+}
+export async function signOut(auth) {
+  if (auth) auth.currentUser = null;
+}
+export function onAuthStateChanged(auth, cb) {
+  globalThis.__verifyMocks.authCallback = cb;
+  return () => {};
+}
+`,
+  'mock:///firebase-firestore.mjs': `
+export function getFirestore() { return { _mock: true }; }
+export function initializeFirestore() { return { _mock: true }; }
+export function persistentLocalCache(opts) { return { _persistentLocalCache: opts }; }
+export function persistentMultipleTabManager() { return { _multiTab: true }; }
+export function collection(db, ...segments) { return { _type: 'collection', path: segments.join('/') }; }
+export function doc(parent, ...segments) {
+  if (parent && parent._type === 'collection') {
+    const id = segments[0] || ('auto_' + Math.random().toString(36).slice(2, 8));
+    return { _type: 'doc', path: parent.path + '/' + id, id };
+  }
+  const full = segments.join('/');
+  const parts = full.split('/');
+  return { _type: 'doc', path: full, id: parts[parts.length - 1] };
+}
+export function query(ref, ...constraints) { return { ...ref, _type: 'query', constraints }; }
+export function orderBy(field, dir = 'asc') { return { _op: 'orderBy', field, dir }; }
+export function limit(n) { return { _op: 'limit', n }; }
+export function serverTimestamp() { return { _serverTimestamp: true }; }
+export function onSnapshot(target, onNext, onErr) {
+  const entry = { path: target.path, target, onNext, onErr };
+  globalThis.__verifyMocks.snapshots.push(entry);
+  return () => {};
+}
+export async function setDoc(ref, data, opts = {}) {
+  if (globalThis.__verifyMocks.nextWriteError) {
+    const err = globalThis.__verifyMocks.nextWriteError;
+    globalThis.__verifyMocks.nextWriteError = null;
+    throw err;
+  }
+  globalThis.__verifyMocks.writes.push({ op: 'setDoc', path: ref.path, id: ref.id, data, opts });
+}
+export async function updateDoc(ref, data) {
+  if (globalThis.__verifyMocks.nextWriteError) {
+    const err = globalThis.__verifyMocks.nextWriteError;
+    globalThis.__verifyMocks.nextWriteError = null;
+    throw err;
+  }
+  globalThis.__verifyMocks.writes.push({ op: 'updateDoc', path: ref.path, id: ref.id, data });
+}
+export async function deleteDoc(ref) {
+  globalThis.__verifyMocks.writes.push({ op: 'deleteDoc', path: ref.path, id: ref.id });
+}
+export async function addDoc(colRef, data) {
+  const id = 'log_' + Math.random().toString(36).slice(2, 8);
+  globalThis.__verifyMocks.writes.push({ op: 'addDoc', path: colRef.path + '/' + id, id, data });
+  return { id, path: colRef.path + '/' + id };
+}
+export async function getDocs(ref) {
+  globalThis.__verifyMocks.getDocsCalls.push(ref?.path || '');
+  return { docs: [], empty: true, forEach: () => {} };
+}
+export async function getDocsFromServer(ref) { return getDocs(ref); }
+export async function getDoc(ref) {
+  const overrides = globalThis.__verifyMocks.docOverrides;
+  if (ref && ref.path) {
+    for (const [suffix, spec] of overrides.entries()) {
+      if (ref.path === suffix || ref.path.endsWith(suffix)) {
+        return {
+          exists: () => Boolean(spec.exists),
+          id: ref.id,
+          data: () => (spec.exists ? { ...(spec.data || {}) } : undefined)
+        };
+      }
+    }
+    if (ref.path.endsWith('/users/admin@axisnet.test')) {
+      return {
+        exists: () => true,
+        id: 'admin@axisnet.test',
+        data: () => ({ email: 'admin@axisnet.test', displayName: 'Admin Tester', role: 'admin', status: 'approved', authProvider: 'google' })
+      };
+    }
+  }
+  return { exists: () => false, data: () => undefined };
+}
+export async function getDocFromServer(ref) { return getDoc(ref); }
+export function writeBatch() {
+  const ops = [];
+  return {
+    set(ref, data, opts) { ops.push({ op: 'set', path: ref.path, data, opts }); },
+    update(ref, data) { ops.push({ op: 'update', path: ref.path, data }); },
+    delete(ref) { ops.push({ op: 'delete', path: ref.path }); },
+    async commit() {
+      globalThis.__verifyMocks.batches.push([...ops]);
+    }
+  };
+}
+`
+};
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('https://www.gstatic.com/firebasejs/')) {
+      if (specifier.endsWith('/firebase-app.js')) return { url: 'mock:///firebase-app.mjs', shortCircuit: true };
+      if (specifier.endsWith('/firebase-auth.js')) return { url: 'mock:///firebase-auth.mjs', shortCircuit: true };
+      if (specifier.endsWith('/firebase-firestore.js')) return { url: 'mock:///firebase-firestore.mjs', shortCircuit: true };
+    }
+    return nextResolve(specifier, context);
+  },
+  load(url, context, nextLoad) {
+    if (Object.prototype.hasOwnProperty.call(FIREBASE_MOCK_SOURCES, url)) {
+      return { format: 'module', shortCircuit: true, source: FIREBASE_MOCK_SOURCES[url] };
+    }
+    return nextLoad(url, context);
+  }
+});
+
+await import(path.join(REPO_DIR, 'public/ui-studio.js'));
+await import(path.join(REPO_DIR, 'public/brand-doodle.js'));
+const mod = await import(path.join(REPO_DIR, 'public/app.js'));
+const t = mod.__test;
+
+function feedSnapshots({ sprints = [], backlog = [], finished = [] }) {
+  const sprintsSnap = mockListeners.snapshots.filter((s) => s.path.endsWith('/sprints')).at(-1);
+  const backlogSnap = mockListeners.snapshots.filter((s) => s.path.endsWith('/backlog')).at(-1);
+  const finishedSnap = mockListeners.snapshots.filter((s) => s.path.endsWith('/finished')).at(-1);
+  assert.ok(sprintsSnap && backlogSnap && finishedSnap, 'Collection listeners must be active');
+
+  const toSnapDocs = (arr) => ({
+    docs: arr.map((d) => ({ id: d.id, data: () => ({ ...d }) })),
+    forEach(cb) { this.docs.forEach(cb); }
+  });
+
+  sprintsSnap.onNext(toSnapDocs(sprints));
+  backlogSnap.onNext(toSnapDocs(backlog));
+  finishedSnap.onNext(toSnapDocs(finished));
+}
+
+async function seedAuthenticatedAdmin() {
+  await t.handleGoogleAuth();
+  const userSnap = mockListeners.snapshots.find((s) => s.path.endsWith('/users/admin@axisnet.test'));
+  assert.ok(userSnap);
+  feedSnapshots({
+    sprints: [
+      { id: 'sprint-1', name: 'Sprint 1', startDate: '2026-12-01', endDate: '2026-12-14', isActive: true }
+    ],
+    backlog: [
+      {
+        id: 'b-1',
+        name: 'Fix Login Bug',
+        sprint: 'Sprint 1',
+        release: 'v1.2.0',
+        jiraKey: 'NSA-1001',
+        beDev: ['Hari'],
+        bePts: 5,
+        beStatus: 'In Progress',
+        uiDesigner: 'Nadia',
+        overallStatus: 'In Progress',
+        order: 1
+      }
+    ],
+    finished: [
+      {
+        id: 'f-1',
+        name: 'Completed Backlog Story',
+        sprint: 'Sprint 1',
+        release: 'v1.2.0',
+        fromBacklog: {
+          name: 'Completed Backlog Story',
+          sprint: 'Sprint 1',
+          androDev: ['Ilham'],
+          androPts: 8,
+          androStatus: 'Done',
+          overallStatus: 'Done'
+        },
+        order: 1
+      }
+    ]
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 3. Behavioral Test Suite (Tests 1-20)
+// ---------------------------------------------------------------------------
+test('1. escapeAttr escapes &, <, >, ", and single quote', () => {
+  const raw = `& < > " ' onclick="alert(1)"`;
+  const escaped = t.escapeAttr(raw);
+  assert.ok(!escaped.includes('<') && !escaped.includes('>'));
+  assert.ok(!escaped.includes('"') && !escaped.includes("'"));
+  assert.ok(escaped.includes('&amp;') && escaped.includes('&lt;') && escaped.includes('&gt;'));
+  assert.ok(escaped.includes('&quot;') && escaped.includes('&#039;'));
+});
+
+test('2. formatLocalIsoDate formats local date without UTC shift', () => {
+  const localMidnightPlus30 = new Date(2026, 11, 15, 0, 30, 0);
+  assert.equal(t.formatLocalIsoDate(localMidnightPlus30), '2026-12-15');
+});
+
+test('3. commitBatchedOps splits >450 ops into [450, 450, 100]', async () => {
+  mockListeners.batches.length = 0;
+  const ops = Array.from({ length: 1000 }, (_, i) => ({
+    type: 'set',
+    ref: { path: `items/item_${i}` },
+    data: { idx: i }
+  }));
+  await t.commitBatchedOps(ops, 450);
+  assert.deepEqual(mockListeners.batches.map((b) => b.length), [450, 450, 100]);
+});
+
+test('4. openDevPicker & openUiDesignerPicker handle delegated events cleanly', async () => {
+  await seedAuthenticatedAdmin();
+
+  const triggerBtn = new MockElement('button', '');
+  triggerBtn._rect = { top: 200, left: 300, right: 420, bottom: 230, width: 120, height: 30 };
+  const innerSpan = new MockElement('span', '');
+  triggerBtn.appendChild(innerSpan);
+
+  const delegatedEvt = {
+    currentTarget: globalThis.document,
+    target: innerSpan,
+    stopPropagation() {}
+  };
+
+  const pickerPop = document.getElementById('pickerPopover');
+  pickerPop.classList.add('hidden');
+
+  t.openUiDesignerPicker(delegatedEvt, 'b-1');
+  assert.ok(!pickerPop.classList.contains('hidden'));
+
+  t.openUiDesignerPicker(delegatedEvt, 'b-1', triggerBtn);
+  assert.ok(pickerPop.classList.contains('hidden'));
+
+  t.openDevPicker(delegatedEvt, 'b-1', 'beDev');
+  assert.ok(!pickerPop.classList.contains('hidden'));
+
+  t.openDevPicker(delegatedEvt, 'b-1', 'beDev', triggerBtn);
+  assert.ok(pickerPop.classList.contains('hidden'));
+
+  t.openDevPicker(delegatedEvt, 'b-1', 'beDev', triggerBtn);
+  assert.ok(!pickerPop.classList.contains('hidden'));
+});
+
+test('5. toggleDevChoice records audit log and rolls back failed writes', async () => {
+  mockListeners.writes.length = 0;
+  t.toggleDevChoice('Riyad');
+  await new Promise((r) => setTimeout(r, 25));
+
+  const itemWrite = mockListeners.writes.find((w) => w.op === 'setDoc' && w.path.endsWith('/backlog/b-1'));
+  const auditWrite = mockListeners.writes.find((w) => w.op === 'setDoc' && w.path.includes('/activity_logs/'));
+  assert.ok(itemWrite && itemWrite.opts?.merge === true);
+  assert.deepEqual(Object.keys(itemWrite.data).sort(), ['beDev', 'updatedAt']);
+  assert.deepEqual(itemWrite.data.beDev, ['Hari', 'Riyad']);
+  assert.ok(auditWrite && auditWrite.data.detail.includes('"Hari"') && auditWrite.data.detail.includes('"Hari, Riyad"'));
+
+  const itemBeforeFail = t.getBacklogItems().find((i) => i.id === 'b-1');
+  const savedBeDev = [...itemBeforeFail.beDev];
+  mockListeners.nextWriteError = new Error('Simulated permission/network failure');
+  await t.updateBacklogField('b-1', 'beDev', ['RollbackTarget']);
+  assert.deepEqual(itemBeforeFail.beDev, savedBeDev);
+});
+
+test('6. renderPendingScreen restores message, icon, and email when switching rejected -> pending', () => {
+  t.renderPendingScreen({ email: 'dev@axisnet.test', status: 'rejected' });
+  assert.ok(document.getElementById('pendingMessage').textContent.includes('belum diizinkan'));
+  assert.ok(document.getElementById('pendingIconWrap').innerHTML.includes('triangle-alert'));
+
+  t.renderPendingScreen({ email: 'dev@axisnet.test', status: 'pending' });
+  const msgPending = document.getElementById('pendingMessage').textContent;
+  assert.ok(msgPending.includes('Permintaan akses untuk') && msgPending.includes('dev@axisnet.test'));
+  assert.ok(document.getElementById('pendingIconWrap').innerHTML.includes('clock'));
+});
+
+test('7. renderDashboard aggregates fromBacklog completed items across metrics', () => {
+  t.setFilters('ALL');
+  t.renderDashboard();
+
+  const discBodyHtml = document.getElementById('disciplineTableBody')?.innerHTML || '';
+  const workloadHtml = document.getElementById('individualWorkloadGrid')?.innerHTML || '';
+  const statusBodyHtml = document.getElementById('statusTableBody')?.innerHTML || '';
+
+  assert.ok(discBodyHtml.includes('Frontend Android') && discBodyHtml.includes('>8<'));
+  assert.ok(workloadHtml.includes('Ilham') && workloadHtml.includes('8'));
+  assert.ok(statusBodyHtml.includes('Done') && statusBodyHtml.includes('>1<') && statusBodyHtml.includes('>8<'));
+});
+
+test('8. Email/Password Sign Up validates confirmation match and renders Waiting Approval', async () => {
+  mockListeners.writes.length = 0;
+  mockListeners.emailAuthCalls.length = 0;
+  mockListeners.docOverrides.clear();
+
+  document.getElementById('signUpName').value = 'Budi Santoso';
+  document.getElementById('signUpEmail').value = 'budi@company.com';
+  document.getElementById('signUpPassword').value = 'secret123';
+  document.getElementById('signUpConfirmPassword').value = 'mismatch999';
+  await t.handleEmailSignUp({ preventDefault() {} });
+  assert.equal(mockListeners.emailAuthCalls.length, 0);
+  assert.ok(document.getElementById('authErrorBox').textContent.includes('Konfirmasi password tidak cocok'));
+
+  document.getElementById('signUpConfirmPassword').value = 'secret123';
+  await t.handleEmailSignUp({ preventDefault() {} });
+
+  const signUpCall = mockListeners.emailAuthCalls.find((c) => c.op === 'signUp');
+  const profCall = mockListeners.emailAuthCalls.find((c) => c.op === 'updateProfile');
+  assert.ok(signUpCall && signUpCall.email === 'budi@company.com');
+  assert.ok(profCall && profCall.patch?.displayName === 'Budi Santoso');
+
+  const userCreate = mockListeners.writes.find((w) => w.op === 'setDoc' && w.path.endsWith('/users/budi@company.com'));
+  assert.ok(userCreate);
+  assert.equal(userCreate.data.role, 'dev');
+  assert.equal(userCreate.data.status, 'pending');
+  assert.equal(userCreate.data.authProvider, 'password');
+
+  assert.ok(!document.getElementById('screen-pending').classList.contains('hidden'));
+  assert.ok(document.getElementById('screen-app').classList.contains('hidden'));
+  assert.equal(document.getElementById('pendingUserName').textContent, 'Budi Santoso');
+  assert.equal(document.getElementById('pendingUserEmail').textContent, 'budi@company.com');
+  assert.ok(document.getElementById('pendingProviderBadge').innerHTML.includes('Email'));
+  assert.equal(document.getElementById('pendingNoticeEmail').textContent, 'budi@company.com');
+});
+
+test('9. Email/Password Sign In blocks pending user until recheck sees approval', async () => {
+  mockListeners.emailAuthCalls.length = 0;
+  mockListeners.docOverrides.set('/users/budi@company.com', {
+    exists: true,
+    data: {
+      email: 'budi@company.com',
+      displayName: 'Budi Santoso',
+      authProvider: 'password',
+      role: 'dev',
+      status: 'pending',
+      requestedAt: Date.now()
+    }
+  });
+
+  document.getElementById('signInEmail').value = 'budi@company.com';
+  document.getElementById('signInPassword').value = 'secret123';
+  await t.handleEmailSignIn({ preventDefault() {} });
+
+  assert.ok(mockListeners.emailAuthCalls.some((c) => c.op === 'signIn' && c.email === 'budi@company.com'));
+  assert.ok(!document.getElementById('screen-pending').classList.contains('hidden'));
+  assert.ok(document.getElementById('screen-app').classList.contains('hidden'));
+
+  mockListeners.docOverrides.set('/users/budi@company.com', {
+    exists: true,
+    data: {
+      email: 'budi@company.com',
+      displayName: 'Budi Santoso',
+      authProvider: 'password',
+      role: 'dev',
+      status: 'approved',
+      requestedAt: Date.now()
+    }
+  });
+  await t.recheckPendingApprovalStatus();
+  assert.ok(!document.getElementById('screen-app').classList.contains('hidden'));
+});
+
+test('10. approveUserWithRole sends EmailJS notification and logs sent status', async () => {
+  mockListeners.docOverrides.clear();
+  mockListeners.nextPopupUser = null;
+  await seedAuthenticatedAdmin();
+
+  const usersSnap = mockListeners.snapshots.filter((s) => s.path.endsWith('/users')).at(-1);
+  const emailSettingsSnap = mockListeners.snapshots.filter((s) => s.path.endsWith('/admin_settings/email_notifications')).at(-1);
+  assert.ok(usersSnap && emailSettingsSnap);
+
+  usersSnap.onNext({
+    docs: [
+      { id: 'admin@axisnet.test', data: () => ({ email: 'admin@axisnet.test', displayName: 'Admin Tester', role: 'admin', status: 'approved', authProvider: 'google' }) },
+      { id: 'budi@company.com', data: () => ({ email: 'budi@company.com', displayName: 'Budi Santoso', role: 'dev', status: 'pending', authProvider: 'password' }) }
+    ]
+  });
+  emailSettingsSnap.onNext({
+    exists: () => true,
+    id: 'email_notifications',
+    data: () => ({
+      enabled: true,
+      mode: 'emailjs',
+      emailjsServiceId: 'svc_1',
+      emailjsTemplateId: 'tpl_1',
+      emailjsPublicKey: 'pk_1',
+      dashboardUrl: 'https://nebulatestingkeren1-ai.github.io/axisnet-sprint-dashboard/',
+      senderName: 'AXISNET Sprint Dashboard',
+      customSubject: '[AXISNET Dashboard] Welcome!'
+    })
+  });
+
+  mockListeners.writes.length = 0;
+  mockListeners.fetchCalls.length = 0;
+  mockListeners.nextFetchImpl = async () => ({ ok: true, status: 200, text: async () => 'OK' });
+
+  await t.approveUserWithRole('budi@company.com', 'ao');
+
+  const approveWrite = mockListeners.writes.find((w) =>
+    w.op === 'updateDoc' && w.path.endsWith('/users/budi@company.com') && w.data.status === 'approved'
+  );
+  assert.ok(approveWrite && approveWrite.data.role === 'ao');
+  assert.equal(mockListeners.fetchCalls.length, 1);
+  const emailReq = mockListeners.fetchCalls[0];
+  assert.equal(emailReq.url, 'https://api.emailjs.com/api/v1.0/email/send');
+  const emailBody = JSON.parse(emailReq.options.body);
+  assert.equal(emailBody.template_params.to_email, 'budi@company.com');
+  assert.ok(mockListeners.writes.some((w) => w.op === 'updateDoc' && w.data.approvalEmailStatus === 'sent'));
+});
+
+test('11. Webhook handles Power Automate vs Apps Script headers and HTTP 500 failure', async () => {
+  mockListeners.fetchCalls.length = 0;
+  mockListeners.nextFetchImpl = async () => ({ ok: true, status: 200, text: async () => '{"ok":true}' });
+
+  const paUrl = 'https://prod-01.southeastasia.logic.azure.com/workflows/abc';
+  const resPa = await t.sendApprovalEmailNotification(
+    { email: 'pa@company.com', displayName: 'Power User' },
+    'dev',
+    { overrideConfig: { enabled: true, mode: 'webhook', webhookUrl: paUrl, webhookSecret: 'sec_pa', dashboardUrl: 'https://example.test/' } }
+  );
+  assert.equal(resPa.status, 'sent');
+  assert.equal(mockListeners.fetchCalls[0].options.headers['Content-Type'], 'application/json');
+
+  const gasUrl = 'https://script.google.com/macros/s/AKfycb/exec';
+  const resGas = await t.sendApprovalEmailNotification(
+    { email: 'gas@gmail.com', displayName: 'Gas User' },
+    'ao',
+    { overrideConfig: { enabled: true, mode: 'webhook', webhookUrl: gasUrl, webhookSecret: 'sec_gas', dashboardUrl: 'https://example.test/' } }
+  );
+  assert.equal(resGas.status, 'sent');
+  assert.equal(mockListeners.fetchCalls[1].options.headers['Content-Type'], 'text/plain;charset=utf-8');
+
+  const emailSettingsSnap = mockListeners.snapshots.filter((s) => s.path.endsWith('/admin_settings/email_notifications')).at(-1);
+  emailSettingsSnap.onNext({
+    exists: () => true,
+    id: 'email_notifications',
+    data: () => ({ enabled: true, mode: 'webhook', webhookUrl: paUrl, webhookSecret: 'sec_fail' })
+  });
+
+  mockListeners.writes.length = 0;
+  mockListeners.nextFetchImpl = async () => ({ ok: false, status: 500, text: async () => 'Boom' });
+  await t.approveUserWithRole('failtest@company.com', 'dev');
+
+  assert.ok(mockListeners.writes.some((w) => w.op === 'updateDoc' && w.path.endsWith('/users/failtest@company.com') && w.data.status === 'approved'));
+  const failedStatusWrite = mockListeners.writes.find((w) => w.op === 'updateDoc' && w.path.endsWith('/users/failtest@company.com') && w.data.approvalEmailStatus === 'failed');
+  assert.ok(failedStatusWrite && failedStatusWrite.data.approvalEmailError.includes('500'));
+});
+
+test('12. handleForgotPassword and mapAuthError handle password codes cleanly', async () => {
+  mockListeners.emailAuthCalls.length = 0;
+  document.getElementById('signInEmail').value = 'budi@company.com';
+  await t.handleForgotPassword();
+
+  assert.ok(mockListeners.emailAuthCalls.some((c) => c.op === 'resetPassword' && c.email === 'budi@company.com'));
+  assert.ok(document.getElementById('authInfoBox').textContent.includes('budi@company.com'));
+  assert.ok(t.mapAuthError({ code: 'auth/invalid-credential' }, 'Email').includes('Email atau password salah'));
+  assert.ok(t.mapAuthError({ code: 'auth/email-already-in-use' }, 'Email').includes('sudah terdaftar'));
+  assert.ok(t.mapAuthError({ code: 'auth/weak-password' }, 'Email').includes('minimal 6 karakter'));
+  assert.ok(t.mapAuthError({ code: 'auth/operation-not-allowed' }, 'Email').includes('Enable'));
+});
+
+test('13. toggleTheme switches light -> dark -> light cleanly and syncs ARIA state', () => {
+  localStorage.clear();
+  t.setDashboardInitialized(false);
+  t.applyTheme(false, false);
+
+  const html = document.documentElement;
+  const headerBtn = document.getElementById('themeToggleBtn');
+  const authBtn = document.getElementById('authThemeToggleBtn');
+
+  assert.ok(!html.classList.contains('dark') && html.classList.contains('light'));
+  assert.equal(html.style.colorScheme, 'light');
+  assert.equal(headerBtn.getAttribute('aria-pressed'), 'false');
+
+  t.toggleTheme();
+  assert.ok(html.classList.contains('dark') && !html.classList.contains('light'));
+  assert.equal(html.style.colorScheme, 'dark');
+  assert.equal(localStorage.getItem('axisnet_theme'), 'dark');
+  assert.equal(headerBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(authBtn.getAttribute('aria-pressed'), 'true');
+
+  t.toggleTheme();
+  assert.ok(!html.classList.contains('dark') && html.classList.contains('light'));
+  assert.equal(localStorage.getItem('axisnet_theme'), 'light');
+  assert.equal(headerBtn.getAttribute('aria-pressed'), 'false');
+  t.setDashboardInitialized(true);
+});
+
+test('14. Figma column supports Need/No Need toggle, URL normalization, clickable link, and XSS guard', async () => {
+  t.setFilters('ALL');
+  const items = t.getBacklogItems();
+  const item = items.find((i) => i.id === 'b-1');
+  assert.ok(item);
+  item.figma = false;
+  item.figmaUrl = '';
+
+  const savedItems = [...items];
+  items.length = 0;
+  t.renderBacklogTable();
+  assert.ok(document.getElementById('backlogTableBody').innerHTML.includes('colspan="13"'));
+  items.push(...savedItems);
+
+  mockListeners.writes.length = 0;
+  await t.updateFigmaStatus('b-1', true);
+  assert.equal(item.figma, true);
+  assert.ok(document.getElementById('backlogTableBody').innerHTML.includes('data-figma-url-input="b-1"'));
+
+  mockListeners.writes.length = 0;
+  await t.saveFigmaUrl('b-1', 'javascript:alert(1)');
+  assert.equal(mockListeners.writes.length, 0);
+
+  mockListeners.writes.length = 0;
+  await t.saveFigmaUrl('b-1', 'figma.com/design/axisnet-123/Revamp?node-id=1-2');
+  const urlWrite = mockListeners.writes.find((w) => w.op === 'setDoc' && w.path.endsWith('/backlog/b-1'));
+  assert.equal(urlWrite?.data?.figmaUrl, 'https://figma.com/design/axisnet-123/Revamp?node-id=1-2');
+  assert.ok(document.getElementById('backlogTableBody').innerHTML.includes('href="https://figma.com/design/axisnet-123/Revamp?node-id=1-2"'));
+
+  mockListeners.writes.length = 0;
+  await t.updateFigmaStatus('b-1', false);
+  const noNeedWrite = mockListeners.writes.find((w) => w.op === 'setDoc' && w.path.endsWith('/backlog/b-1'));
+  assert.ok(noNeedWrite && noNeedWrite.data.figma === false && noNeedWrite.data.figmaUrl === '');
+});
+
+test('15. Freeze Notes, Notes Lebar, WIB DS stamp, and Full Notes modal persist properly', async () => {
+  const wrapper = document.getElementById('backlogTableWrapper');
+  const freezeBtn = document.getElementById('toggleFreezeNotesBtn');
+  const wideBtn = document.getElementById('toggleWideNotesBtn');
+  const item = t.getBacklogItems().find((i) => i.id === 'b-1');
+
+  t.applyNotesColumnPrefs();
+  assert.ok(wrapper.classList.contains('notes-frozen'));
+  assert.equal(freezeBtn.getAttribute('aria-pressed'), 'true');
+  t.renderBacklogTable();
+  assert.ok(document.getElementById('backlogTableBody').innerHTML.includes('rows="4"'));
+
+  t.toggleFreezeNotes();
+  assert.ok(!wrapper.classList.contains('notes-frozen'));
+  t.toggleFreezeNotes();
+  assert.ok(wrapper.classList.contains('notes-frozen'));
+
+  t.toggleWideNotes();
+  assert.ok(wrapper.classList.contains('notes-wide'));
+  assert.equal(wideBtn.getAttribute('aria-pressed'), 'true');
+  t.renderBacklogTable();
+  assert.ok(document.getElementById('backlogTableBody').innerHTML.includes('rows="6"'));
+  t.toggleWideNotes();
+
+  assert.equal(t.formatDsDateStamp(new Date('2026-12-16T03:00:00Z')), '16 Des');
+  const expectedStamp = `[${t.formatDsDateStamp()}] `;
+  item.notes = 'Initial status';
+  t.insertDsStampForBacklog('b-1');
+  assert.equal(item.notes, `Initial status\n${expectedStamp}`);
+
+  t.openNotesModal('b-1');
+  assert.ok(!document.getElementById('notesModal').classList.contains('hidden'));
+  document.getElementById('nm-notes').value = `${expectedStamp}BE done, lanjut QA test`;
+
+  mockListeners.writes.length = 0;
+  await t.saveNotesModal({ preventDefault() {} });
+  assert.ok(document.getElementById('notesModal').classList.contains('hidden'));
+  assert.ok(mockListeners.writes.some((w) => w.op === 'setDoc' && w.path.endsWith('/backlog/b-1') && w.data.notes.includes('BE done, lanjut QA test')));
+  assert.ok(mockListeners.writes.some((w) => w.op === 'setDoc' && w.path.includes('/activity_logs/') && w.data.action === 'NOTES'));
+});
+
+test('16. Login branding buttons removed, Profile menu gated to Admin, and zero-PII global branding sync works', async () => {
+  assert.ok(!htmlText.includes('id="authUiStudioBtn"'));
+  assert.ok(/<(?:div|span) id="authBrandLogoBtn"[^>]*role="img"/.test(htmlText) && !/<button[^>]*id="authBrandLogoBtn"/.test(htmlText));
+  assert.ok(/<(?:div|span) id="headerBrandLogoBtn"[^>]*role="img"/.test(htmlText) && !/<button[^>]*id="headerBrandLogoBtn"/.test(htmlText));
+  assert.ok(!htmlText.includes("toggleBrandDoodlePopover(event, 'auth')") && !htmlText.includes("toggleBrandDoodlePopover(event, 'header')"));
+  const profileSection = htmlText.match(/id="profilePopover"[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/);
+  assert.ok(profileSection && profileSection[0].includes('id="uiStudioBtn"') && profileSection[0].includes('id="brandDoodleProfileBtn"'));
+
+  const brandingSnapEntry = mockListeners.snapshots.find((s) => s.path.endsWith('/settings/branding'));
+  assert.ok(brandingSnapEntry);
+
+  const uiBtn = document.getElementById('uiStudioBtn');
+  const doodleBtn = document.getElementById('brandDoodleProfileBtn');
+
+  for (const profileCase of [
+    { email: 'dev@company.com', role: 'dev', status: 'approved', displayName: 'Dev User' },
+    { email: 'ao@company.com', role: 'ao', status: 'approved', displayName: 'AO User' },
+    { email: 'pending@company.com', role: 'admin', status: 'pending', displayName: 'Pending User' }
+  ]) {
+    t.setCurrentUserProfile(profileCase);
+    t.updateHeaderForUser();
+    assert.equal(t.canEditGlobalBranding(), false);
+    assert.ok(uiBtn.classList.contains('hidden'));
+    assert.ok(doodleBtn.classList.contains('hidden'));
+    mockListeners.writes.length = 0;
+    window.selectUiAccent('coral');
+    window.selectBrandDoodleTheme('halloween');
+    assert.equal(mockListeners.writes.length, 0);
+  }
+
+  t.setCurrentUserProfile({ email: 'admin@axisnet.test', role: 'admin', status: 'approved', displayName: 'Admin Tester' });
+  t.updateHeaderForUser();
+  assert.equal(t.canEditGlobalBranding(), true);
+  assert.ok(!uiBtn.classList.contains('hidden') && !doodleBtn.classList.contains('hidden'));
+
+  mockListeners.writes.length = 0;
+  window.selectUiAccent('emerald');
+  window.selectBrandDoodleTheme('batik');
+  const brandingWrites = mockListeners.writes.filter((w) => w.op === 'setDoc' && w.path.endsWith('/settings/branding'));
+  assert.equal(brandingWrites.length, 2);
+  assert.deepEqual(Object.keys(brandingWrites[1].data).sort(), ['doodleCustomNote', 'doodleMode', 'doodleReducedMotion', 'uiAccent', 'uiConfetti', 'uiStyle', 'updatedAt']);
+
+  await t.handleLogout();
+  assert.ok(uiBtn.classList.contains('hidden') && doodleBtn.classList.contains('hidden'));
+  mockListeners.writes.length = 0;
+  brandingSnapEntry.onNext({
+    exists: () => true,
+    data: () => ({
+      uiStyle: 'vibrant',
+      uiAccent: 'ocean',
+      uiConfetti: true,
+      doodleMode: 'christmas',
+      doodleCustomNote: 'Selamat Natal & Tahun Baru',
+      doodleReducedMotion: false,
+      updatedAt: Date.now()
+    })
+  });
+  assert.equal(mockListeners.writes.length, 0);
+  assert.equal(document.documentElement.getAttribute('data-ui-style'), 'vibrant');
+  assert.equal(document.documentElement.getAttribute('data-ui-accent'), 'ocean');
+  assert.ok(document.getElementById('authBrandLogoCanvas').innerHTML.includes('doodle-auth-christmas'));
+});
+
+test('17. Dynamic Team Roster CRUD syncs live pickers/selects and enforces AO/Admin RBAC', async () => {
+  await seedAuthenticatedAdmin();
+  t.setCurrentUserProfile({ email: 'admin@axisnet.test', role: 'admin', status: 'approved', displayName: 'Admin Tester' });
+  t.updateHeaderForUser();
+
+  assert.ok(!document.getElementById('openRosterSettingsBtn').classList.contains('hidden'));
+
+  t.openRosterSettingsModal();
+  assert.ok(!document.getElementById('rosterSettingsModal').classList.contains('hidden'));
+
+  t.addRosterMember('androDev', 'Dimas');
+  t.addRosterMember('uiDesigners', 'Sinta');
+
+  mockListeners.writes.length = 0;
+  await t.saveRosterSettings({ preventDefault() {} });
+
+  const rosterWrite = mockListeners.writes.find((w) => w.op === 'setDoc' && w.path.endsWith('/settings/roster'));
+  assert.ok(rosterWrite, 'Expected write to settings/roster');
+  assert.deepEqual(Object.keys(rosterWrite.data).sort(), ['androDev', 'beDev', 'iosDev', 'qaDev', 'uiDesigners', 'updatedAt']);
+  assert.ok(rosterWrite.data.androDev.includes('Dimas'));
+  assert.ok(rosterWrite.data.uiDesigners.includes('Sinta'));
+  assert.ok(t.DEV_OPTIONS.androDev.choices.includes('Dimas'));
+  assert.ok(t.UI_DESIGNER_OPTIONS.includes('Sinta'));
+  assert.ok(document.getElementById('bf-ui').innerHTML.includes('Sinta'));
+
+  t.resetLocalRosterToDefaults();
+  assert.ok(!t.UI_DESIGNER_OPTIONS.includes('Sinta'));
+
+  t.applyRosterSettings({ ...rosterWrite.data, uiDesigners: ['Sinta', 'N/A'] });
+  assert.ok(t.UI_DESIGNER_OPTIONS.includes('Sinta'));
+
+  t.setCurrentUserProfile({ email: 'dev@company.com', role: 'dev', status: 'approved', displayName: 'Dev User' });
+  t.updateHeaderForUser();
+  assert.ok(document.getElementById('openRosterSettingsBtn').classList.contains('hidden'));
+  t.closeRosterSettingsModal();
+  t.openRosterSettingsModal();
+  assert.ok(document.getElementById('rosterSettingsModal').classList.contains('hidden'));
+
+  mockListeners.writes.length = 0;
+  await t.saveRosterSettings({ preventDefault() {} });
+  assert.equal(mockListeners.writes.length, 0);
+
+  t.resetLocalRosterToDefaults();
+});
+
+test('18. Workspace JSON Backup & Restore excludes PII collections, supports Merge vs Replace, and restricts to Admin', async () => {
+  await seedAuthenticatedAdmin();
+  t.setCurrentUserProfile({ email: 'admin@axisnet.test', role: 'admin', status: 'approved', displayName: 'Admin Tester' });
+  t.updateHeaderForUser();
+
+  assert.ok(!document.getElementById('openWorkspaceBackupBtn').classList.contains('hidden'));
+
+  const backup = t.buildWorkspaceBackupObject();
+  assert.equal(backup.schemaVersion, 1);
+  assert.equal(backup.app, 'axisnet-sprint-dashboard');
+  assert.ok(Array.isArray(backup.data.backlog) && backup.data.backlog.length > 0);
+  assert.ok(Array.isArray(backup.data.finished));
+  assert.ok(Array.isArray(backup.data.stored_deploy_items));
+  assert.ok(Array.isArray(backup.data.release_items));
+  assert.ok(Array.isArray(backup.data.release_versions));
+  assert.ok(Array.isArray(backup.data.sprints));
+  assert.ok(backup.data.settings.workspace && backup.data.settings.roster && backup.data.settings.branding);
+
+  for (const forbidden of ['users', 'login_logs', 'admin_settings', 'presence']) {
+    assert.equal(Object.prototype.hasOwnProperty.call(backup.data, forbidden), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(backup.data.settings, forbidden), false);
+  }
+
+  assert.throws(() => t.parseWorkspaceBackupJson('not json'), /JSON/);
+  const maliciousPayload = {
+    schemaVersion: 1,
+    exportedAt: backup.exportedAt,
+    data: {
+      backlog: [{
+        id: 'b_imp_1',
+        name: 'Restored Task',
+        sprint: 'Sprint 1',
+        release: 'v1.2.0',
+        figma: true,
+        figmaUrl: 'javascript:alert(1)'
+      }],
+      finished: [],
+      stored_deploy_items: [],
+      release_items: [],
+      release_versions: [],
+      sprints: []
+    }
+  };
+
+  const sanitized = t.parseWorkspaceBackupJson(JSON.stringify(maliciousPayload));
+  assert.ok(sanitized.exportedAtIso.length >= 10);
+  assert.equal(sanitized.data.backlog[0].figmaUrl, '');
+
+  // Merge mode (keeps existing b-1)
+  t.openWorkspaceBackupModal();
+  await t.handleBackupJsonFileSelect(null, JSON.stringify(maliciousPayload));
+  document.getElementById('backupReplaceModeCheck').checked = false;
+  mockListeners.batches.length = 0;
+  await t.executeWorkspaceBackupRestore(true);
+  assert.ok(mockListeners.batches.length > 0);
+  const mergeOps = mockListeners.batches.flat();
+  assert.ok(mergeOps.some((o) => o.op === 'set' && o.path.endsWith('/backlog/b_imp_1')));
+  assert.ok(!mergeOps.some((o) => o.op === 'delete' && o.path.endsWith('/backlog/b-1')));
+
+  // Replace mode (deletes stale b-1 and sets b_imp_1)
+  t.openWorkspaceBackupModal();
+  await t.handleBackupJsonFileSelect(null, JSON.stringify(maliciousPayload));
+  document.getElementById('backupReplaceModeCheck').checked = true;
+  mockListeners.batches.length = 0;
+  await t.executeWorkspaceBackupRestore(true);
+  const replaceOps = mockListeners.batches.flat();
+  assert.ok(replaceOps.some((o) => o.op === 'delete' && o.path.endsWith('/backlog/b-1')));
+  assert.ok(replaceOps.some((o) => o.op === 'set' && o.path.endsWith('/backlog/b_imp_1')));
+
+  // Non-admin RBAC denial
+  t.setCurrentUserProfile({ email: 'ao@company.com', role: 'ao', status: 'approved', displayName: 'AO User' });
+  t.updateHeaderForUser();
+  assert.ok(document.getElementById('openWorkspaceBackupBtn').classList.contains('hidden'));
+  mockListeners.batches.length = 0;
+  await t.handleBackupJsonFileSelect(null, JSON.stringify(maliciousPayload));
+  await t.executeWorkspaceBackupRestore(true);
+  assert.equal(mockListeners.batches.length, 0);
+});
+
+test('19. Bulk CSV/JIRA Import handles RFC-4180 CSV, skips duplicate JIRA keys, writes batch, and enforces AO/Admin RBAC', async () => {
+  await seedAuthenticatedAdmin();
+  t.setCurrentUserProfile({ email: 'ao@company.com', role: 'ao', status: 'approved', displayName: 'AO User' });
+  t.updateHeaderForUser();
+  assert.ok(!document.getElementById('openImportCsvBtn').classList.contains('hidden'));
+
+  const bomCsv = '\uFEFFSummary,Issue Key,Issue Type,Sprint,Fix Version/s,Story Points,Description\n' +
+    '"Fix ""Promo, Card"" Flow",NSA-9001,Bug,"Sprint 1","v1.2.0",5,"Line 1\nLine 2"\n' +
+    'Duplicate Existing,NSA-1001,Story,"Sprint 1","v1.2.0",3,Duplicate row\n' +
+    ',NSA-EMPTY,Story,"Sprint 1","v1.2.0",2,Missing title\n';
+
+  const rows = t.parseCsvText(bomCsv);
+  assert.equal(rows.length, 4);
+  assert.equal(rows[1][0], 'Fix "Promo, Card" Flow');
+  assert.equal(rows[1][6], 'Line 1\nLine 2');
+
+  const mapped = t.mapCsvRowsToBacklogItems(rows, {
+    existingItems: t.getBacklogItems(),
+    skipDuplicates: true,
+    defaultSprint: 'Sprint 1',
+    defaultRelease: 'v1.2.0'
+  });
+  assert.equal(mapped.items.length, 1);
+  assert.equal(mapped.items[0].jiraKey, 'NSA-9001');
+  assert.equal(mapped.items[0].category, 'Bugfix');
+  assert.equal(mapped.items[0].androPts, 5);
+  assert.equal(mapped.skippedDuplicates.length, 1);
+  assert.equal(mapped.invalidRows.length, 1);
+
+  t.openImportCsvModal();
+  await t.handleImportCsvFileSelect(null, bomCsv);
+  assert.ok(document.getElementById('importCsvSummary').innerHTML.includes('1 Siap Import'));
+
+  mockListeners.batches.length = 0;
+  await t.executeImportCsv();
+  const importedOps = mockListeners.batches.flat();
+  assert.equal(importedOps.length, 1);
+  assert.ok(importedOps[0].path.includes('/backlog/'));
+  assert.equal(importedOps[0].data.jiraKey, 'NSA-9001');
+
+  t.setCurrentUserProfile({ email: 'dev@company.com', role: 'dev', status: 'approved', displayName: 'Dev User' });
+  t.updateHeaderForUser();
+  assert.ok(document.getElementById('openImportCsvBtn').classList.contains('hidden'));
+  t.closeImportCsvModal();
+  t.openImportCsvModal();
+  assert.ok(document.getElementById('importCsvModal').classList.contains('hidden'));
+});
+
+test('20. Browser tab title shows pending count only for Admin and resets on zero, non-admin, and logout', async () => {
+  await seedAuthenticatedAdmin();
+  t.setCurrentUserProfile({ email: 'admin@axisnet.test', role: 'admin', status: 'approved', displayName: 'Admin Tester' });
+  t.setAllUsers([
+    { email: 'admin@axisnet.test', role: 'admin', status: 'approved' },
+    { email: 'u1@company.com', role: 'dev', status: 'pending' },
+    { email: 'u2@company.com', role: 'ao', status: 'pending' }
+  ]);
+  t.updateAdminBadgesAndLists();
+  assert.equal(document.title, `(2) ${t.BASE_DOCUMENT_TITLE}`);
+
+  t.setAllUsers([{ email: 'admin@axisnet.test', role: 'admin', status: 'approved' }]);
+  t.updateAdminBadgesAndLists();
+  assert.equal(document.title, t.BASE_DOCUMENT_TITLE);
+
+  t.setAllUsers([
+    { email: 'admin@axisnet.test', role: 'admin', status: 'approved' },
+    { email: 'u1@company.com', role: 'dev', status: 'pending' }
+  ]);
+  t.setCurrentUserProfile({ email: 'dev@company.com', role: 'dev', status: 'approved' });
+  t.updateAdminBadgesAndLists();
+  t.updateHeaderForUser();
+  assert.equal(document.title, t.BASE_DOCUMENT_TITLE);
+
+  t.setCurrentUserProfile({ email: 'admin@axisnet.test', role: 'admin', status: 'approved' });
+  t.updateAdminBadgesAndLists();
+  assert.equal(document.title, `(1) ${t.BASE_DOCUMENT_TITLE}`);
+
+  await t.handleLogout();
+  assert.equal(document.title, t.BASE_DOCUMENT_TITLE);
+});

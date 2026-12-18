@@ -1,5 +1,7 @@
 node_modules/
 .firebase/
+.agent/
+.agents/
 firebase-debug.log
 firebase-debug.*.log
 .DS_Store
