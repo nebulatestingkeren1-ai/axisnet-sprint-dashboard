@@ -53,6 +53,7 @@ import {
   normalizeRole,
   getRoleLabel,
   getTodayWibIsoDate,
+  formatTodayWibIndo,
   diffDaysIso,
   incrementReleaseVersion,
   formatMonthYearFromIso,
@@ -1608,8 +1609,18 @@ function startRealtimeListeners() {
   }, (err) => console.error('Roster settings listener error:', err));
 }
 
+function updateTodayDateDisplays(date = new Date()) {
+  const label = formatTodayWibIndo(date);
+  for (const id of ['authTodayDate', 'headerTodayDate', 'standupModalTodayDate']) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = label;
+  }
+  return label;
+}
+
 async function enterDashboard() {
   showScreen('app');
+  updateTodayDateDisplays();
   updateHeaderForUser();
 
   if (!dashboardInitialized) {
@@ -1619,6 +1630,7 @@ async function enterDashboard() {
     startPresenceHeartbeat();
     if (releaseRolloverInterval) clearInterval(releaseRolloverInterval);
     releaseRolloverInterval = setInterval(() => {
+      updateTodayDateDisplays();
       if (dashboardInitialized) syncReleaseRolloverIfNeeded(ctx);
     }, 60000);
     if (typeof releaseRolloverInterval?.unref === 'function') releaseRolloverInterval.unref();
@@ -3784,6 +3796,7 @@ window.confirmResetData = function() {
 };
 
 window.openStandupModal = function() {
+  updateTodayDateDisplays();
   const items = getFilteredBacklog();
   const activeSp = getActiveSprintObj();
   const inProgress = items.filter(i => i.overallStatus === 'In Progress');
@@ -3859,7 +3872,7 @@ window.copyStandupSummary = async function() {
   const inProgress = items.filter(i => i.overallStatus === 'In Progress');
 
   const text = [
-    `📋 *AXISNET DAILY STANDUP (10:30 WIB)*`,
+    `📋 *AXISNET DAILY STANDUP (10:30 WIB • ${formatTodayWibIndo()})*`,
     `Active Sprint: ${activeSp.name} (${formatSprintDateIndo(activeSp.startDate)} – ${formatSprintDateIndo(activeSp.endDate)})`,
     `Filter Scope: ${globalSprint} | Version: ${globalRelease}`,
     `Total Active: ${items.length} | In Progress: ${inProgress.length} | Blockers/Hold: ${blockers.length}`,
@@ -4277,8 +4290,9 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     flushAllPendingNotes();
     if (pendingBrandingSave) flushGlobalBrandingSave(true);
-  } else if (document.visibilityState === 'visible' && dashboardInitialized) {
-    syncReleaseRolloverIfNeeded(ctx);
+  } else if (document.visibilityState === 'visible') {
+    updateTodayDateDisplays();
+    if (dashboardInitialized) syncReleaseRolloverIfNeeded(ctx);
   }
 });
 
@@ -4368,6 +4382,7 @@ initDeployModule(ctx);
 initReleasesModule(ctx);
 
 bindGlobalBrandingControls();
+updateTodayDateDisplays();
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => bootstrapFirebaseAuth());
 } else {
@@ -4478,5 +4493,7 @@ export const __test = {
   renderCarryOverPreview: window.renderCarryOverPreview,
   openStandupModal: window.openStandupModal,
   copyStandupSummary: window.copyStandupSummary,
-  setActivityLogs: (l) => { activityLogs = l; }
+  setActivityLogs: (l) => { activityLogs = l; },
+  formatTodayWibIndo,
+  updateTodayDateDisplays
 };

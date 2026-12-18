@@ -266,6 +266,15 @@ export function getTodayWibIsoDate(date = new Date()) {
   return `${y}-${m}-${d}`;
 }
 
+const ID_DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+export function formatTodayWibIndo(date = new Date()) {
+  const iso = getTodayWibIsoDate(date);
+  const [y, m, d] = iso.split('-').map(Number);
+  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return `${ID_DAY_NAMES[weekday]}, ${d} ${DS_MONTH_SHORT[m - 1]} ${y}`;
+}
+
 export function diffDaysIso(fromIso, toIso) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fromIso || '')) || !/^\d{4}-\d{2}-\d{2}$/.test(String(toIso || ''))) {
     return null;

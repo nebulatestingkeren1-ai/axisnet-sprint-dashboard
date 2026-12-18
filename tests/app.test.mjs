@@ -1465,3 +1465,19 @@ test('22. JIRA links render compact NSA-xxxxx label across all tabs while preser
     await t.handleLogout();
   }
 });
+
+test('23. Today WIB date renders beside Daily Standup 10:30 time across auth header, app header, and Standup modal', async () => {
+  assert.equal(t.formatTodayWibIndo(new Date(Date.UTC(2026, 11, 17, 17, 0, 0))), 'Jumat, 18 Des 2026');
+  assert.equal(t.formatTodayWibIndo(new Date(Date.UTC(2026, 11, 17, 16, 59, 0))), 'Kamis, 17 Des 2026');
+
+  const label = t.updateTodayDateDisplays(new Date(Date.UTC(2026, 11, 18, 3, 30, 0)));
+  assert.equal(label, 'Jumat, 18 Des 2026');
+  assert.equal(document.getElementById('authTodayDate').textContent, 'Jumat, 18 Des 2026');
+  assert.equal(document.getElementById('headerTodayDate').textContent, 'Jumat, 18 Des 2026');
+  assert.equal(document.getElementById('standupModalTodayDate').textContent, 'Jumat, 18 Des 2026');
+
+  const liveLabel = t.updateTodayDateDisplays();
+  assert.equal(document.getElementById('authTodayDate').textContent, liveLabel);
+  assert.equal(document.getElementById('headerTodayDate').textContent, liveLabel);
+  assert.equal(document.getElementById('standupModalTodayDate').textContent, liveLabel);
+});
