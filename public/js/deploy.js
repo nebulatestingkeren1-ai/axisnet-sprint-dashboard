@@ -1,5 +1,5 @@
 import { db, docRef, setDoc, writeBatch } from './firebase.js';
-import { cloneData, escapeHtml, escapeAttr, formatDateShort, getNextOrder, VALID_CATEGORIES } from './utils.js';
+import { cloneData, csvEscape, escapeHtml, escapeAttr, formatDateShort, getNextOrder, VALID_CATEGORIES } from './utils.js';
 
 export const STORABLE_DEPLOY_STATUSES = ['Regression Release', 'Done'];
 
@@ -391,7 +391,7 @@ export function initDeployModule(ctx) {
       idx + 1, i.name, i.sprint, i.release, i.jiraKey, i.deploymentDate, i.pentestStatus, i.storedBy || '', formatDateShort(i.storedAt)
     ]);
     const csvContent = '\uFEFF' + [headers, ...rows]
-      .map(row => row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
+      .map(row => row.map(csvEscape).join(','))
       .join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);

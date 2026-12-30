@@ -35,13 +35,13 @@
   </script>
 
   <!-- Chart.js CDN -->
-  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" integrity="sha384-JUh163oCRItcbPme8pYnROHQMC6fNKTBWtRG3I3I0erJkzNgL7uxKlNwcrcFKeqF" crossorigin="anonymous"></script>
 
   <!-- Canvas Confetti CDN (Opt-In Micro-Celebrations) -->
-  <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js" integrity="sha384-sPwMflxqfAN+Q5mvlkLmHiX3PORGbZSXHiSGPTXT9VHCD/AB+b+r+vJWsqprv+7k" crossorigin="anonymous"></script>
 
   <!-- Lucide Icons CDN -->
-  <script defer src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js" onload="if(window.lucide) lucide.createIcons()"></script>
+  <script defer src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js" integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM" crossorigin="anonymous" onload="if(window.lucide) lucide.createIcons()"></script>
 
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -146,17 +146,23 @@
           <div>
             <label for="signUpPassword" class="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Password</label>
             <div class="relative">
-              <input id="signUpPassword" type="password" required minlength="6" aria-describedby="signUpPasswordHint" autocomplete="new-password" placeholder="Minimal 6 karakter" class="w-full pl-3.5 pr-11 py-2.5 rounded-lg text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-axis-600" />
+              <input id="signUpPassword" type="password" required minlength="10" aria-describedby="signUpPasswordHint" oninput="updateSignUpPasswordStrength(this.value)" autocomplete="new-password" placeholder="Min. 10 karakter (A-Z, a-z, 0-9)" class="w-full pl-3.5 pr-11 py-2.5 rounded-lg text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-axis-600" />
               <button type="button" onclick="togglePasswordVisibility('signUpPassword', this)" aria-label="Tampilkan atau sembunyikan password baru" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white cursor-pointer" title="Tampilkan / Sembunyikan Password">
                 <i data-lucide="eye" class="w-4 h-4" aria-hidden="true"></i>
               </button>
             </div>
-            <p id="signUpPasswordHint" class="mt-1 text-xs text-slate-600 dark:text-slate-400">Minimal 6 karakter.</p>
+            <div id="signUpPasswordMeter" class="mt-2 grid grid-cols-4 gap-1.5" aria-hidden="true">
+              <span class="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 transition-colors"></span>
+              <span class="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 transition-colors"></span>
+              <span class="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 transition-colors"></span>
+              <span class="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 transition-colors"></span>
+            </div>
+            <p id="signUpPasswordHint" class="mt-1 text-xs text-slate-600 dark:text-slate-400">Min. 10 karakter dengan huruf besar, huruf kecil, dan angka.</p>
           </div>
           <div>
             <label for="signUpConfirmPassword" class="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Konfirmasi Password</label>
             <div class="relative">
-              <input id="signUpConfirmPassword" type="password" required minlength="6" autocomplete="new-password" placeholder="Ulangi password" class="w-full pl-3.5 pr-11 py-2.5 rounded-lg text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-axis-600" />
+              <input id="signUpConfirmPassword" type="password" required minlength="10" autocomplete="new-password" placeholder="Ulangi password" class="w-full pl-3.5 pr-11 py-2.5 rounded-lg text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-axis-600" />
               <button type="button" onclick="togglePasswordVisibility('signUpConfirmPassword', this)" aria-label="Tampilkan atau sembunyikan konfirmasi password" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white cursor-pointer" title="Tampilkan / Sembunyikan Password">
                 <i data-lucide="eye" class="w-4 h-4" aria-hidden="true"></i>
               </button>
@@ -195,6 +201,71 @@
         <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-center gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
           <i data-lucide="shield-check" class="w-4 h-4 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true"></i>
           <span>Email &amp; Password / Google • Admin Approval Required</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 2B. EMAIL VERIFICATION GATE ==================== -->
+  <div id="screen-verify-email" class="hidden min-h-screen flex items-center justify-center p-4 bg-[#f6f7f9] dark:bg-[#0f1420]">
+    <div class="w-full max-w-md bg-white dark:bg-[#161d2e] rounded-xl border border-slate-200 dark:border-[#27324a] shadow-lg overflow-hidden text-left">
+      <div class="transit-top-shell px-6 py-4 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <span class="w-9 h-9 rounded-lg bg-sky-400/20 text-sky-200 border border-sky-300/30 flex items-center justify-center shrink-0">
+            <i data-lucide="mail-check" class="w-4 h-4" aria-hidden="true"></i>
+          </span>
+          <div>
+            <div class="text-xs font-bold text-slate-200 uppercase tracking-wider">AXISNET Access Gate</div>
+            <h1 class="text-base font-extrabold text-white leading-tight">Verifikasi Email Wajib</h1>
+          </div>
+        </div>
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-sky-400/20 text-sky-100 border border-sky-300/30 shrink-0">
+          Email Check
+        </span>
+      </div>
+
+      <div class="p-6 divide-y divide-slate-200 dark:divide-slate-800 space-y-4">
+        <div>
+          <p class="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+            Sebelum masuk antrean persetujuan PM, klik link verifikasi yang kami kirim ke <strong id="verifyEmailAddress" class="text-slate-900 dark:text-white break-all">-</strong>.
+          </p>
+          <div class="mt-4 grid grid-cols-3 gap-2 text-xs font-semibold">
+            <div class="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
+              <span class="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-950 flex items-center justify-center font-mono text-xs shrink-0">1</span>
+              <span>Akun ✓</span>
+            </div>
+            <div class="flex items-center gap-1.5 text-sky-700 dark:text-sky-300">
+              <span class="w-5 h-5 rounded-full bg-sky-100 dark:bg-sky-950 flex items-center justify-center font-mono text-xs shrink-0">2</span>
+              <span>Verifikasi</span>
+            </div>
+            <div class="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
+              <span class="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center font-mono text-xs shrink-0">3</span>
+              <span>Approval PM</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-4 space-y-2">
+          <div id="verifyEmailStatus" role="status" aria-live="polite" class="border-l-2 border-sky-500 pl-3 py-1 text-xs text-sky-900 dark:text-sky-200 leading-relaxed">
+            Periksa kotak masuk (Inbox) atau folder Spam / Junk email kamu.
+          </div>
+        </div>
+
+        <div class="pt-4 space-y-2.5">
+          <button id="verifyRecheckBtn" type="button" onclick="recheckEmailVerification()" class="w-full py-2.5 px-3 rounded-lg text-xs font-bold bg-axis-600 hover:bg-axis-700 text-white shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60">
+            <i data-lucide="badge-check" class="w-4 h-4" aria-hidden="true"></i>
+            <span>Saya Sudah Verifikasi Email</span>
+          </button>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button id="verifyResendBtn" type="button" onclick="resendVerificationEmail()" class="w-full py-2.5 px-3 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 transition cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60">
+              <i data-lucide="send" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              <span>Kirim Ulang Link</span>
+            </button>
+            <button type="button" onclick="handleLogout()" class="w-full py-2.5 px-3 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition cursor-pointer flex items-center justify-center gap-1.5">
+              <i data-lucide="log-out" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              <span>Ganti Akun</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -390,7 +461,7 @@
                 <div class="pt-2.5 space-y-1 text-xs">
                   <div class="flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-300">
                     <i data-lucide="shield-check" class="w-3.5 h-3.5" aria-hidden="true"></i>
-                    <span>Sesi Aktif (Auto-login 2 bulan)</span>
+                    <span>Sesi Aktif (Auto-login 14 hari)</span>
                   </div>
                   <div class="text-slate-600 dark:text-slate-400 flex justify-between">
                     <span>Last Login:</span>

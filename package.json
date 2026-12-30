@@ -8,11 +8,13 @@
     "build:css": "tailwindcss -i ./src/tailwind.input.css -o ./public/tailwind.css --minify",
     "check": "for f in public/app.js public/brand-doodle.js public/ui-studio.js public/js/*.js; do node --check \"$f\" || exit 1; done",
     "test": "node --test tests/*.test.mjs",
+    "test:rules": "npx -y firebase-tools@latest emulators:exec --only firestore --project demo-axisnet \"node --test tests/firestore-rules.emulator.mjs\"",
     "verify": "npm run build:css && npm run check && npm test",
     "deploy:firebase": "npx -y firebase-tools@latest deploy --only hosting",
     "deploy:rules": "npx -y firebase-tools@latest deploy --only firestore:rules"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
     "tailwindcss": "^3.4.17"
   }
 }

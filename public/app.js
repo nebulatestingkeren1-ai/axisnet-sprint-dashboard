@@ -8,6 +8,7 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   updateProfile,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signOut,
   getDoc,
@@ -61,7 +62,9 @@ import {
   sanitizeReleaseVersionDoc,
   parseCsvText,
   mapCsvRowsToBacklogItems,
-  parseWorkspaceBackupJson
+  parseWorkspaceBackupJson,
+  csvEscape,
+  validatePasswordStrength
 } from './js/utils.js';
 import {
   DEV_OPTIONS,
@@ -110,10 +113,12 @@ import {
 // =========================================================================
 const SESSION_KEY = 'axisnet_dashboard_session_v2';
 const VIEW_STATE_KEY = 'axisnet_dashboard_view_state_v1';
-const SESSION_DURATION_MS = 60 * 24 * 60 * 60 * 1000; // 60 days
+const SESSION_DURATION_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
 const EMPTY_AVATAR_SRC = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E";
 
 let firebaseUser = null;
+let pendingVerifyDisplayName = '';
+let lastVerificationEmailSentAt = 0;
 
 function readViewState() {
   try {
@@ -590,7 +595,7 @@ function safeCreateIcons() {
 }
 
 function showScreen(name) {
-  ['loading', 'auth', 'pending', 'app'].forEach(n => {
+  ['loading', 'auth', 'verify-email', 'pending', 'app'].forEach(n => {
     const el = document.getElementById(`screen-${n}`);
     if (el) el.classList.toggle('hidden', n !== name);
   });
@@ -888,13 +893,19 @@ async function bootstrapFirebaseAuth() {
       await logAuthEvent(verifiedEmail, activeUser.displayName || verifiedEmail.split('@')[0], 'SESSION_EXPIRED', saved.expiresAt);
       try { await signOut(auth); } catch (e) {}
       firebaseUser = null;
-      showAuthAlert('Sesi login kamu sudah habis (batas 2 bulan / 60 hari). Silakan login kembali dengan Email & Password atau Akun Google (Gmail).');
+      showAuthAlert('Sesi login kamu sudah habis (batas 14 hari). Silakan login kembali dengan Email & Password atau Akun Google (Gmail).');
       showScreen('auth');
       return;
     }
 
     firebaseUser = activeUser;
     const activeProvider = detectedProvider || saved?.authProvider || 'google';
+    if (activeProvider === 'password' && activeUser.emailVerified === false) {
+      pendingVerifyDisplayName = activeUser.displayName || '';
+      await showEmailVerificationScreen(activeUser, false);
+      return;
+    }
+
     const displayName = activeUser.displayName || (saved && saved.email === verifiedEmail ? saved.name : '') || verifiedEmail.split('@')[0];
     const photoURL = sanitizeHttpUrl(activeUser.photoURL || '');
     const session = saveLocalSession(verifiedEmail, displayName, photoURL, activeProvider);
@@ -909,6 +920,22 @@ async function bootstrapFirebaseAuth() {
   }
 }
 
+async function showEmailVerificationScreen(user, justSent = false) {
+  await removeMyPresence();
+  teardownDashboardListeners();
+  currentUserProfile = null;
+  const emailEl = document.getElementById('verifyEmailAddress');
+  const statusEl = document.getElementById('verifyEmailStatus');
+  if (emailEl) emailEl.textContent = String(user?.email || '').toLowerCase() || '-';
+  if (statusEl) {
+    statusEl.textContent = justSent
+      ? 'Link verifikasi telah dikirim! Buka email kamu (cek Inbox atau Spam), klik link verifikasi, lalu tekan "Saya Sudah Verifikasi Email".'
+      : 'Email kamu belum terverifikasi. Klik link verifikasi di Inbox/Spam atau tekan "Kirim Ulang Link".';
+  }
+  showScreen('verify-email');
+  safeCreateIcons();
+}
+
 async function finishFirebaseLogin(user, nameInput = '', providerName = '') {
   const detected = getSupportedAuthProvider(user);
   if (!detected) {
@@ -920,6 +947,12 @@ async function finishFirebaseLogin(user, nameInput = '', providerName = '') {
   }
   const resolvedProvider = providerName || detected;
   firebaseUser = user;
+  if (resolvedProvider === 'password' && user.emailVerified === false) {
+    pendingVerifyDisplayName = (nameInput || user.displayName || '').trim();
+    const justSent = lastVerificationEmailSentAt > 0 && (Date.now() - lastVerificationEmailSentAt) < 10000;
+    await showEmailVerificationScreen(user, justSent);
+    return;
+  }
   const email = String(user.email || '').toLowerCase();
   const name = (nameInput || user.displayName || '').trim() || email.split('@')[0];
   const photoURL = sanitizeHttpUrl(user.photoURL || '');
@@ -1007,8 +1040,9 @@ window.handleEmailSignUp = async function(e) {
     showAuthError('Masukkan alamat email yang valid.');
     return;
   }
-  if (password.length < 6) {
-    showAuthError('Password minimal 6 karakter.');
+  const pwCheck = validatePasswordStrength(password);
+  if (!pwCheck.valid) {
+    showAuthError(pwCheck.message);
     return;
   }
   if (password !== confirmPassword) {
@@ -1026,6 +1060,12 @@ window.handleEmailSignUp = async function(e) {
     } catch (profErr) {
       console.warn('updateProfile warning:', profErr);
     }
+    try {
+      await sendEmailVerification(cred.user);
+      lastVerificationEmailSentAt = Date.now();
+    } catch (verErr) {
+      console.warn('sendEmailVerification warning:', verErr);
+    }
     await finishFirebaseLogin(cred.user, cleanName, 'password');
     if (passInput) passInput.value = '';
     if (confirmInput) confirmInput.value = '';
@@ -1034,6 +1074,86 @@ window.handleEmailSignUp = async function(e) {
     showAuthError(mapAuthError(err, 'Email & Password'));
   } finally {
     setAuthButtonsDisabled(false);
+  }
+};
+
+window.updateSignUpPasswordStrength = function(pw) {
+  const hint = document.getElementById('signUpPasswordHint');
+  const meter = document.getElementById('signUpPasswordMeter');
+  const res = validatePasswordStrength(pw);
+  if (meter && meter.children) {
+    const colors = ['bg-rose-500', 'bg-amber-500', 'bg-sky-500', 'bg-emerald-500'];
+    const activeColor = res.score > 0 ? colors[Math.min(3, res.score - 1)] : '';
+    Array.from(meter.children).forEach((seg, idx) => {
+      seg.className = `h-1.5 rounded-full transition-colors ${idx < res.score ? activeColor : 'bg-slate-200 dark:bg-slate-700'}`;
+    });
+  }
+  if (hint) {
+    hint.textContent = !pw
+      ? 'Min. 10 karakter dengan huruf besar, huruf kecil, dan angka.'
+      : (res.valid ? '✓ Password kuat dan memenuhi kebijakan keamanan.' : res.message);
+    hint.className = `mt-1 text-xs ${!pw ? 'text-slate-600 dark:text-slate-400' : (res.valid ? 'text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-amber-700 dark:text-amber-400')}`;
+  }
+};
+
+window.resendVerificationEmail = async function() {
+  const statusEl = document.getElementById('verifyEmailStatus');
+  if (!firebaseUser) {
+    showScreen('auth');
+    return;
+  }
+  const now = Date.now();
+  const waitMs = 45000 - (now - lastVerificationEmailSentAt);
+  if (lastVerificationEmailSentAt > 0 && waitMs > 0) {
+    const secs = Math.ceil(waitMs / 1000);
+    if (statusEl) statusEl.textContent = `Tunggu ${secs} detik sebelum mengirim ulang link verifikasi.`;
+    showToast(`Tunggu ${secs} detik sebelum kirim ulang.`);
+    return;
+  }
+  const btn = document.getElementById('verifyResendBtn');
+  if (btn) btn.disabled = true;
+  try {
+    await sendEmailVerification(firebaseUser);
+    lastVerificationEmailSentAt = Date.now();
+    if (statusEl) statusEl.textContent = `Link verifikasi baru telah dikirim ke ${firebaseUser.email}. Cek Inbox atau folder Spam.`;
+    showToast('Link verifikasi dikirim ulang!');
+  } catch (err) {
+    console.error('resendVerificationEmail error:', err);
+    const msg = mapAuthError(err, 'Email Verifikasi');
+    if (statusEl) statusEl.textContent = msg;
+    showToast(msg);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
+window.recheckEmailVerification = async function() {
+  const statusEl = document.getElementById('verifyEmailStatus');
+  if (!firebaseUser) {
+    showScreen('auth');
+    return;
+  }
+  const btn = document.getElementById('verifyRecheckBtn');
+  if (btn) btn.disabled = true;
+  try {
+    if (typeof firebaseUser.reload === 'function') {
+      await withTimeout(firebaseUser.reload(), 8000, 'Timeout memeriksa status verifikasi email.');
+    }
+    if (typeof firebaseUser.getIdToken === 'function') {
+      await firebaseUser.getIdToken(true);
+    }
+    if (firebaseUser.emailVerified) {
+      showToast('✅ Email terverifikasi! Memeriksa status akses...');
+      await finishFirebaseLogin(firebaseUser, pendingVerifyDisplayName || firebaseUser.displayName || '', 'password');
+    } else if (statusEl) {
+      statusEl.textContent = 'Email belum terdeteksi terverifikasi. Pastikan kamu sudah mengklik link di email (cek Inbox / Spam), lalu coba lagi.';
+    }
+  } catch (err) {
+    console.error('recheckEmailVerification error:', err);
+    const msg = mapAuthError(err, 'Verifikasi Email');
+    if (statusEl) statusEl.textContent = msg;
+  } finally {
+    if (btn) btn.disabled = false;
   }
 };
 
@@ -3908,7 +4028,7 @@ window.exportActiveTabCSV = function() {
   }
 
   const csvContent = '\uFEFF' + [headers, ...rows]
-    .map(row => row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
+    .map(row => row.map(csvEscape).join(','))
     .join('\n');
 
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -4470,5 +4590,14 @@ export const __test = {
   formatTodayWibIndo,
   updateTodayDateDisplays,
   canEditBacklogField,
-  hasFrontendWork
+  hasFrontendWork,
+  csvEscape,
+  validatePasswordStrength,
+  SESSION_DURATION_MS,
+  resendVerificationEmail: window.resendVerificationEmail,
+  recheckEmailVerification: window.recheckEmailVerification,
+  updateSignUpPasswordStrength: window.updateSignUpPasswordStrength,
+  rejectUser: window.rejectUser,
+  changeUserRole: window.changeUserRole,
+  resetVerifyCooldown: () => { lastVerificationEmailSentAt = 0; }
 };

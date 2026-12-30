@@ -1,0 +1,13 @@
+{
+  "name": "axisnet-functions-optional",
+  "private": true,
+  "description": "Optional Cloud Functions v2 template for server-side approval email notifications (requires Firebase Blaze plan).",
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0"
+  }
+}

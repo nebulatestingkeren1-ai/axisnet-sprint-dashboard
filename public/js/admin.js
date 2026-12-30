@@ -536,8 +536,8 @@ export function initAdminModule(ctx) {
 
     const eventMeta = {
       FRESH_LOGIN: { label: 'Login Baru', cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' },
-      AUTO_LOGIN: { label: 'Auto-Login (2 Bln)', cls: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300' },
-      SESSION_EXPIRED: { label: 'Expired (60 Hari)', cls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' },
+      AUTO_LOGIN: { label: 'Auto-Login (14 Hari)', cls: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300' },
+      SESSION_EXPIRED: { label: 'Expired (14 Hari)', cls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' },
       LOGOUT: { label: 'Sign Out', cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' },
       FORCE_RELOGIN: { label: 'Force Re-login', cls: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' }
     };
@@ -663,13 +663,30 @@ export function initAdminModule(ctx) {
     }
   };
 
+  function isLastApprovedAdmin(email, users) {
+    const target = String(email || '').toLowerCase();
+    const approvedAdmins = (Array.isArray(users) ? users : [])
+      .filter(u => u && u.status === 'approved' && normalizeRole(u.role) === 'admin');
+    return approvedAdmins.some(u => String(u.email || '').toLowerCase() === target) && approvedAdmins.length <= 1;
+  }
+
   window.rejectUser = async function(email) {
     if (!ctx.isAdmin() || !db || !email) return;
+    const targetEmail = String(email || '').toLowerCase();
+    const myEmail = String(ctx.currentUserProfile?.email || '').toLowerCase();
+    if (targetEmail === myEmail) {
+      ctx.showToast('Tidak dapat mencabut akses akun Admin milik sendiri.');
+      return;
+    }
+    if (isLastApprovedAdmin(targetEmail, ctx.allUsers)) {
+      ctx.showToast('Tidak dapat mencabut akses Admin terakhir yang aktif.');
+      return;
+    }
     ctx.indicateSaving('Revoking Access...');
     try {
-      await updateDoc(docRef('users', email), { status: 'rejected' });
+      await updateDoc(docRef('users', targetEmail), { status: 'rejected' });
       ctx.indicateSaved();
-      ctx.showToast(`Access declined for ${email}`);
+      ctx.showToast(`Access declined for ${targetEmail}`);
     } catch (err) {
       console.error('rejectUser error:', err);
       ctx.indicateSaveError(err);
@@ -678,12 +695,24 @@ export function initAdminModule(ctx) {
 
   window.changeUserRole = async function(email, role) {
     if (!ctx.isAdmin() || !db || !email) return;
+    const targetEmail = String(email || '').toLowerCase();
+    const myEmail = String(ctx.currentUserProfile?.email || '').toLowerCase();
     const cleanRole = normalizeRole(role);
+    if (targetEmail === myEmail) {
+      ctx.showToast('Tidak dapat mengubah role akun Admin milik sendiri.');
+      window.updateAdminBadgesAndLists?.();
+      return;
+    }
+    if (cleanRole !== 'admin' && isLastApprovedAdmin(targetEmail, ctx.allUsers)) {
+      ctx.showToast('Minimal harus ada satu Admin aktif di workspace.');
+      window.updateAdminBadgesAndLists?.();
+      return;
+    }
     ctx.indicateSaving('Updating Role...');
     try {
-      await updateDoc(docRef('users', email), { role: cleanRole });
+      await updateDoc(docRef('users', targetEmail), { role: cleanRole });
       ctx.indicateSaved();
-      ctx.showToast(`Role ${email} diubah menjadi ${getRoleLabel(cleanRole)}`);
+      ctx.showToast(`Role ${targetEmail} diubah menjadi ${getRoleLabel(cleanRole)}`);
     } catch (err) {
       console.error('changeUserRole error:', err);
       window.updateAdminBadgesAndLists();

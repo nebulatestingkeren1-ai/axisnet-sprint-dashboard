@@ -8,6 +8,13 @@ rules_version = '2';
 // All collections live exclusively under this namespace. Any path outside
 // this namespace or any unlisted collection/subcollection is denied by default.
 //
+// Security enforcement notes:
+//   - All authenticated access requires a verified email (`email_verified == true`)
+//     for both `google.com` and `password` sign-in providers.
+//   - Approved-role access enforces server-side `forceReloginAfter` cutoff (1s
+//     grace for sub-second `auth_time` rounding) and a 14-day max session age.
+//   - Admins cannot demote, revoke, or delete their own `users/{email}` doc.
+//
 // 1. Collection: users
 //    Document ID: <lowercase_email>
 //    Fields:
@@ -188,17 +195,33 @@ service cloud.firestore {
     // Global Authentication, Identity & RBAC Helper Functions
     // ------------------------------------------------------------------------
 
-    // Require Google Sign-In (verified email) or Email & Password authentication
+    // Require Google Sign-In or Email & Password authentication with a verified email
     function isAuthenticated() {
       return request.auth != null
         && request.auth.token.email is string
         && request.auth.token.email.size() > 0
-        && (
-          (
-            request.auth.token.firebase.sign_in_provider == 'google.com'
-            && (!('email_verified' in request.auth.token) || request.auth.token.email_verified == true)
+        && request.auth.token.firebase.sign_in_provider in ['google.com', 'password']
+        && ('email_verified' in request.auth.token)
+        && request.auth.token.email_verified == true;
+    }
+
+    // Enforce server-side force-relogin cutoff (1s grace avoids sub-second rounding lockout
+    // when a user re-logs in within the same second) and 14-day (1209600000 ms) max session age.
+    function isSessionValid(userData) {
+      return (
+          !('forceReloginAfter' in userData)
+          || (
+            ('auth_time' in request.auth.token)
+            && request.auth.token.auth_time is int
+            && (request.auth.token.auth_time * 1000 + 1000) >= userData.forceReloginAfter
           )
-          || request.auth.token.firebase.sign_in_provider == 'password'
+        )
+        && (
+          !('auth_time' in request.auth.token)
+          || (
+            request.auth.token.auth_time is int
+            && (request.time.toMillis() - request.auth.token.auth_time * 1000) <= 1209600000
+          )
         );
     }
 
@@ -218,7 +241,8 @@ service cloud.firestore {
       return ('status' in userData)
         && userData.status == 'approved'
         && ('role' in userData)
-        && userData.role in allowedRoles;
+        && userData.role in allowedRoles
+        && isSessionValid(userData);
     }
 
     function hasApprovedRole(allowedRoles) {
@@ -693,9 +717,18 @@ service cloud.firestore {
               && request.resource.data.role == resource.data.role
               && request.resource.data.status == resource.data.status
             )
-            || isAdmin()
+            || (
+              isAdmin()
+              && (
+                email != callerEmail()
+                || (
+                  request.resource.data.role == 'admin'
+                  && request.resource.data.status == 'approved'
+                )
+              )
+            )
           );
-        allow delete: if isAdmin();
+        allow delete: if isAdmin() && email != callerEmail();
       }
 
       // Sprint Backlog items (AO/Admin full CRUD; Dev limited field updates only)
@@ -711,6 +744,7 @@ service cloud.firestore {
           return ('status' in userData)
             && userData.status == 'approved'
             && ('role' in userData)
+            && isSessionValid(userData)
             && (
               userData.role in ['admin', 'ao']
               || (

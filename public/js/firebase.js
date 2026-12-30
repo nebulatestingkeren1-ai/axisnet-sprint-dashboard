@@ -6,6 +6,7 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   updateProfile,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signOut
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
@@ -41,10 +42,13 @@ export const MANUAL_FIREBASE_CONFIG = {
 };
 
 export const APP_NAMESPACE = 'axisnet-dashboard';
+// Optional: paste reCAPTCHA v3 site key from Firebase Console -> App Check to enable App Check enforcement.
+export const APP_CHECK_RECAPTCHA_SITE_KEY = '';
 
 export let app = null;
 export let auth = null;
 export let db = null;
+export let appCheck = null;
 
 try {
   app = initializeApp(MANUAL_FIREBASE_CONFIG);
@@ -55,6 +59,18 @@ try {
     });
   } catch (cacheErr) {
     db = getFirestore(app);
+  }
+  if (app && APP_CHECK_RECAPTCHA_SITE_KEY) {
+    import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js')
+      .then(({ initializeAppCheck, ReCaptchaV3Provider }) => {
+        appCheck = initializeAppCheck(app, {
+          provider: new ReCaptchaV3Provider(APP_CHECK_RECAPTCHA_SITE_KEY),
+          isTokenAutoRefreshEnabled: true
+        });
+      })
+      .catch((appCheckErr) => {
+        console.warn('Firebase App Check init skipped:', appCheckErr);
+      });
   }
 } catch (initErr) {
   console.error('Firebase init error:', initErr);
@@ -69,6 +85,7 @@ export {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   updateProfile,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signOut,
   collection,

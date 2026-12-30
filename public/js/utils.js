@@ -33,7 +33,35 @@ export function escapeAttr(str) {
 }
 
 export function csvEscape(cell) {
-  return `"${String(cell ?? '').replace(/"/g, '""')}"`;
+  let str = String(cell ?? '');
+  if (/^[\t\r ]*[=+\-@]|^[\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
+export function validatePasswordStrength(password) {
+  const pw = String(password ?? '');
+  const checks = {
+    length: pw.length >= 10,
+    upper: /[A-Z]/.test(pw),
+    lower: /[a-z]/.test(pw),
+    number: /[0-9]/.test(pw)
+  };
+  const score = Object.values(checks).filter(Boolean).length;
+  const missing = [];
+  if (!checks.length) missing.push('minimal 10 karakter');
+  if (!checks.upper) missing.push('huruf besar (A-Z)');
+  if (!checks.lower) missing.push('huruf kecil (a-z)');
+  if (!checks.number) missing.push('angka (0-9)');
+  return {
+    valid: missing.length === 0,
+    score,
+    checks,
+    message: missing.length === 0
+      ? 'Password kuat.'
+      : `Password wajib memiliki ${missing.join(', ')}.`
+  };
 }
 
 export function formatLocalIsoDate(date = new Date()) {

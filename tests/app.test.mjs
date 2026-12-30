@@ -286,10 +286,14 @@ export async function signInWithEmailAndPassword(auth, email, password) {
   const user = {
     uid: 'pw-' + email,
     email,
+    emailVerified: globalThis.__verifyMocks.nextSignInVerified ?? true,
     displayName: 'Budi Santoso',
     photoURL: '',
-    providerData: [{ providerId: 'password' }]
+    providerData: [{ providerId: 'password' }],
+    async reload() { this.emailVerified = Boolean(globalThis.__verifyMocks.nextReloadVerified ?? this.emailVerified); },
+    async getIdToken() { return 'mock-id-token'; }
   };
+  globalThis.__verifyMocks.nextSignInVerified = undefined;
   if (auth) auth.currentUser = user;
   return { user };
 }
@@ -298,9 +302,12 @@ export async function createUserWithEmailAndPassword(auth, email, password) {
   const user = {
     uid: 'pw-' + email,
     email,
+    emailVerified: false,
     displayName: '',
     photoURL: '',
-    providerData: [{ providerId: 'password' }]
+    providerData: [{ providerId: 'password' }],
+    async reload() { this.emailVerified = Boolean(globalThis.__verifyMocks.nextReloadVerified); },
+    async getIdToken() { return 'mock-id-token'; }
   };
   if (auth) auth.currentUser = user;
   return { user };
@@ -308,6 +315,9 @@ export async function createUserWithEmailAndPassword(auth, email, password) {
 export async function updateProfile(user, patch) {
   globalThis.__verifyMocks.emailAuthCalls.push({ op: 'updateProfile', email: user?.email, patch });
   if (user && patch && 'displayName' in patch) user.displayName = patch.displayName;
+}
+export async function sendEmailVerification(user) {
+  globalThis.__verifyMocks.emailAuthCalls.push({ op: 'sendEmailVerification', email: user?.email });
 }
 export async function sendPasswordResetEmail(auth, email) {
   globalThis.__verifyMocks.emailAuthCalls.push({ op: 'resetPassword', email });
@@ -601,26 +611,45 @@ test('7. renderDashboard aggregates fromBacklog completed items across metrics',
   assert.ok(!/STORY POINTS|COMPLETED POINTS/i.test(kpiText));
 });
 
-test('8. Email/Password Sign Up validates confirmation match and renders Waiting Approval', async () => {
+test('8. Email/Password Sign Up enforces strong password, requires email verification, then renders Waiting Approval', async () => {
   mockListeners.writes.length = 0;
   mockListeners.emailAuthCalls.length = 0;
   mockListeners.docOverrides.clear();
+  mockListeners.nextReloadVerified = false;
+  t.resetVerifyCooldown();
 
   document.getElementById('signUpName').value = 'Budi Santoso';
   document.getElementById('signUpEmail').value = 'budi@company.com';
   document.getElementById('signUpPassword').value = 'secret123';
-  document.getElementById('signUpConfirmPassword').value = 'mismatch999';
+  document.getElementById('signUpConfirmPassword').value = 'secret123';
+  await t.handleEmailSignUp({ preventDefault() {} });
+  assert.equal(mockListeners.emailAuthCalls.length, 0);
+  assert.ok(document.getElementById('authErrorBox').textContent.includes('10 karakter'));
+
+  document.getElementById('signUpPassword').value = 'AxisNet2026!';
+  document.getElementById('signUpConfirmPassword').value = 'Mismatch999!';
   await t.handleEmailSignUp({ preventDefault() {} });
   assert.equal(mockListeners.emailAuthCalls.length, 0);
   assert.ok(document.getElementById('authErrorBox').textContent.includes('Konfirmasi password tidak cocok'));
 
-  document.getElementById('signUpConfirmPassword').value = 'secret123';
+  document.getElementById('signUpConfirmPassword').value = 'AxisNet2026!';
   await t.handleEmailSignUp({ preventDefault() {} });
 
   const signUpCall = mockListeners.emailAuthCalls.find((c) => c.op === 'signUp');
   const profCall = mockListeners.emailAuthCalls.find((c) => c.op === 'updateProfile');
+  const verCall = mockListeners.emailAuthCalls.find((c) => c.op === 'sendEmailVerification');
   assert.ok(signUpCall && signUpCall.email === 'budi@company.com');
   assert.ok(profCall && profCall.patch?.displayName === 'Budi Santoso');
+  assert.ok(verCall && verCall.email === 'budi@company.com');
+
+  // Unverified user must stop at verify-email screen without creating Firestore user profile
+  assert.equal(mockListeners.writes.filter((w) => w.path.endsWith('/users/budi@company.com')).length, 0);
+  assert.ok(!document.getElementById('screen-verify-email').classList.contains('hidden'));
+  assert.equal(document.getElementById('verifyEmailAddress').textContent, 'budi@company.com');
+
+  // Clicking recheck after verifying email proceeds to pending queue
+  mockListeners.nextReloadVerified = true;
+  await t.recheckEmailVerification();
 
   const userCreate = mockListeners.writes.find((w) => w.op === 'setDoc' && w.path.endsWith('/users/budi@company.com'));
   assert.ok(userCreate);
@@ -636,8 +665,22 @@ test('8. Email/Password Sign Up validates confirmation match and renders Waiting
   assert.equal(document.getElementById('pendingNoticeEmail').textContent, 'budi@company.com');
 });
 
-test('9. Email/Password Sign In blocks pending user until recheck sees approval', async () => {
+test('9. Email/Password Sign In blocks unverified and pending users cleanly with resend cooldown', async () => {
   mockListeners.emailAuthCalls.length = 0;
+  mockListeners.nextSignInVerified = false;
+  t.resetVerifyCooldown();
+
+  document.getElementById('signInEmail').value = 'budi@company.com';
+  document.getElementById('signInPassword').value = 'AxisNet2026!';
+  await t.handleEmailSignIn({ preventDefault() {} });
+  assert.ok(!document.getElementById('screen-verify-email').classList.contains('hidden'));
+
+  await t.resendVerificationEmail();
+  await t.resendVerificationEmail();
+  assert.equal(mockListeners.emailAuthCalls.filter((c) => c.op === 'sendEmailVerification').length, 1);
+
+  mockListeners.emailAuthCalls.length = 0;
+  mockListeners.nextSignInVerified = true;
   mockListeners.docOverrides.set('/users/budi@company.com', {
     exists: true,
     data: {
@@ -651,7 +694,7 @@ test('9. Email/Password Sign In blocks pending user until recheck sees approval'
   });
 
   document.getElementById('signInEmail').value = 'budi@company.com';
-  document.getElementById('signInPassword').value = 'secret123';
+  document.getElementById('signInPassword').value = 'AxisNet2026!';
   await t.handleEmailSignIn({ preventDefault() {} });
 
   assert.ok(mockListeners.emailAuthCalls.some((c) => c.op === 'signIn' && c.email === 'budi@company.com'));
@@ -1650,6 +1693,67 @@ test('25. Store Item works for Regression Release and auto-adds the item to Rele
   } finally {
     t.setDeployItems([]);
     t.setReleaseItems([]);
+    await t.handleLogout();
+  }
+});
+
+test('26. Security hardening: CSV formula guard, password strength, 14-day TTL, SRI/CSP headers, and admin lockout guards', async () => {
+  // 1) CSV formula neutralization
+  assert.equal(t.csvEscape('=SUM(A1:A2)'), `"'=SUM(A1:A2)"`);
+  assert.equal(t.csvEscape('+1+1'), `"'+1+1"`);
+  assert.equal(t.csvEscape('-cmd'), `"'-cmd"`);
+  assert.equal(t.csvEscape('@import'), `"'@import"`);
+  assert.equal(t.csvEscape('\t=1'), `"'\t=1"`);
+  assert.equal(t.csvEscape('  =CMD()'), `"'  =CMD()"`);
+  assert.equal(t.csvEscape('Normal "Quoted" Title'), `"Normal ""Quoted"" Title"`);
+
+  // 2) Strong password validator
+  assert.equal(t.validatePasswordStrength('short1A').valid, false);
+  assert.equal(t.validatePasswordStrength('alllowercase123').valid, false);
+  assert.equal(t.validatePasswordStrength('ALLUPPERCASE123').valid, false);
+  assert.equal(t.validatePasswordStrength('NoNumbersHere!').valid, false);
+  const okPw = t.validatePasswordStrength('AxisNet2026!');
+  assert.equal(okPw.valid, true);
+  assert.equal(okPw.score, 4);
+
+  t.updateSignUpPasswordStrength('AxisNet2026!');
+  assert.ok(document.getElementById('signUpPasswordHint').textContent.includes('kuat'));
+
+  // 3) 14-day session TTL
+  assert.equal(t.SESSION_DURATION_MS, 14 * 24 * 60 * 60 * 1000);
+
+  // 4) Subresource Integrity on all 3 CDN scripts
+  for (const needle of ['chart.js@4.4.3', 'canvas-confetti@1.9.3', 'lucide@0.469.0']) {
+    const tag = htmlText.match(new RegExp(`<script[^>]*${needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^>]*>`, 'i'));
+    assert.ok(tag, `Missing script tag for ${needle}`);
+    assert.match(tag[0], /integrity="sha384-[A-Za-z0-9+/=]+"/, `Missing SRI integrity on ${needle}`);
+    assert.match(tag[0], /crossorigin="anonymous"/, `Missing crossorigin on ${needle}`);
+  }
+
+  // 5) CSP & HSTS headers in firebase.json
+  const fbJson = JSON.parse(fs.readFileSync(path.join(REPO_DIR, 'firebase.json'), 'utf8'));
+  const globalHeaders = fbJson.hosting.headers.find((h) => h.source === '**')?.headers || [];
+  assert.ok(globalHeaders.some((h) => h.key === 'Content-Security-Policy' && h.value.includes("object-src 'none'")));
+  assert.ok(globalHeaders.some((h) => h.key === 'Strict-Transport-Security' && h.value.includes('max-age=31536000')));
+
+  // 6) Admin self-lockout and last-admin protection
+  await seedAuthenticatedAdmin();
+  try {
+    t.setAllUsers([
+      { email: 'admin@axisnet.test', role: 'admin', status: 'approved', displayName: 'Admin One' },
+      { email: 'ao@axisnet.test', role: 'ao', status: 'approved', displayName: 'AO User' }
+    ]);
+    mockListeners.writes.length = 0;
+    await t.rejectUser('admin@axisnet.test');
+    await t.changeUserRole('admin@axisnet.test', 'dev');
+    assert.equal(mockListeners.writes.length, 0);
+
+    // Even if acting as another admin profile, cannot revoke/demote the last remaining approved admin
+    t.setCurrentUserProfile({ email: 'other@axisnet.test', role: 'admin', status: 'approved', displayName: 'Other Admin' });
+    await t.rejectUser('admin@axisnet.test');
+    await t.changeUserRole('admin@axisnet.test', 'ao');
+    assert.equal(mockListeners.writes.length, 0);
+  } finally {
     await t.handleLogout();
   }
 });
