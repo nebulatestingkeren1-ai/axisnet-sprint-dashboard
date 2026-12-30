@@ -4328,6 +4328,7 @@ const ctx = {
   getFilteredFinished,
   getActiveSprintObj,
   getDefaultNextReleaseVersion,
+  getFrontendPlatforms,
   getDefaultDashboardUrl,
   defaultEmailNotifSettings,
   commitBatchedOps,

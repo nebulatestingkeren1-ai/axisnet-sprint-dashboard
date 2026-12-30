@@ -297,7 +297,7 @@ export function renderReleaseItemsView(ctx) {
       <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
         <div class="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">Total Semua Versi</div>
         <div class="mt-1 text-2xl font-extrabold text-slate-900 dark:text-white">${ctx.releaseItems.length}</div>
-        <div class="text-xs text-slate-500 mt-0.5">Auto-synced dari Sprint Backlog Done</div>
+        <div class="text-xs text-slate-500 mt-0.5">Auto-sync dari Backlog Done & Store Item</div>
       </div>
       <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
         <div class="text-xs font-bold uppercase text-emerald-600 dark:text-emerald-400">Android FE Scope</div>
@@ -326,7 +326,7 @@ export function renderReleaseItemsView(ctx) {
                 : 'Belum ada FE Release Item di filter ini'}
             </div>
             <p class="text-xs text-slate-500 dark:text-slate-400">
-              Ubah status item yang memiliki pengerjaan <strong>Android / iOS</strong> di tab <strong>Sprint Backlog</strong> menjadi <strong>Done</strong> untuk mengisinya, atau tampilkan semua versi release sebelumnya.
+              Ubah status item yang memiliki pengerjaan <strong>Android / iOS</strong> di tab <strong>Sprint Backlog</strong> menjadi <strong>Done</strong>, atau klik <strong>Store Item</strong> di tab <strong>Deploy Items</strong> (status Regression Release / Done) untuk mengisinya.
             </p>
             <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
               ${hasOtherVersions ? `
@@ -366,7 +366,7 @@ export function renderReleaseItemsView(ctx) {
           ${item.jiraKey ? `<div class="mt-1">${ctx.renderJiraLink(item.jiraKey)}</div>` : ''}
         </td>
         <td class="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600 dark:text-slate-300">${escapeHtml(item.sprint || '—')}</td>
-        <td class="px-3 py-3 whitespace-nowrap">${platBadges || '<span class="text-xs text-slate-500 dark:text-slate-400">FE</span>'}</td>
+        <td class="px-3 py-3 whitespace-nowrap">${platBadges || '<span class="text-xs text-slate-500 dark:text-slate-400">—</span>'}</td>
         <td class="px-3 py-3">${devsHtml}</td>
         <td class="px-3 py-3 whitespace-nowrap text-xs text-slate-600 dark:text-slate-300">${escapeHtml(item.category || 'Uncategorized')}</td>
         <td class="px-3 py-3 whitespace-nowrap">

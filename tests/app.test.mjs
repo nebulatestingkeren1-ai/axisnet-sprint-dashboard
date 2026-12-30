@@ -1553,3 +1553,103 @@ test('24. Story Points removed across Backlog, Kanban, Dashboard, RBAC, CSV, and
     t.setCurrentUserProfile({ email: 'admin@axisnet.test', role: 'admin', status: 'approved', displayName: 'Admin Tester' });
   }
 });
+
+test('25. Store Item works for Regression Release and auto-adds the item to Release Items by its release version', async () => {
+  const deployMod = await import(path.join(REPO_DIR, 'public/js/deploy.js'));
+  assert.equal(deployMod.canStoreDeployStatus('Regression Release'), true);
+  assert.equal(deployMod.canStoreDeployStatus('Done'), true);
+  assert.equal(deployMod.canStoreDeployStatus('Waiting'), false);
+
+  await seedAuthenticatedAdmin();
+  try {
+    t.setCurrentUserProfile({ email: 'ao@axisnet.test', role: 'ao', status: 'approved', displayName: 'AO Tester' });
+    t.updateHeaderForUser();
+    t.setFilters('ALL');
+
+    const regressionItem = {
+      id: 'f_reg_1',
+      order: 1,
+      name: 'Regression Feature',
+      sprint: 'Sprint 120',
+      release: 'v.11.5',
+      jiraKey: 'NSA-60001',
+      deploymentStatus: 'Regression Release',
+      deploymentDate: '2026-12-29',
+      pentestStatus: 'No Need',
+      fromBacklog: {
+        id: 'b_reg_1', name: 'Regression Feature', category: 'Improvement',
+        androDev: ['Ilham'], androStatus: 'Done', iosDev: [], iosStatus: 'N/A',
+        beDev: ['Hari'], beStatus: 'Done', qaDev: [], qaStatus: 'N/A', notes: 'DS ok'
+      }
+    };
+    const waitingItem = { ...regressionItem, id: 'f_wait_1', name: 'Waiting Feature', jiraKey: 'NSA-60002', deploymentStatus: 'Waiting', fromBacklog: undefined };
+    const existingRelease = {
+      id: 'rel_b_done_1', backlogId: 'b_done_1', name: 'Done Feature', sprint: 'Sprint 119', jiraKey: 'NSA-60003',
+      category: 'New Feature', fePlatforms: ['iOS'], feDevs: ['Rafi (iOS)'], releaseVersion: 'v.11.4',
+      releaseNotes: 'keep me', addedAt: 1700000000000
+    };
+    const doneItem = {
+      ...regressionItem, id: 'f_done_1', name: 'Done Feature', jiraKey: 'NSA-60003', release: 'v.11.6',
+      deploymentStatus: 'Done', fromBacklog: { ...regressionItem.fromBacklog, id: 'b_done_1', name: 'Done Feature' }
+    };
+    t.setDeployItems([regressionItem, waitingItem, doneItem]);
+    t.setReleaseItems([existingRelease]);
+
+    // Store button enabled for Regression Release + Done, disabled for Waiting
+    t.renderFinishedTable();
+    const rows = document.getElementById('finishedTableBody').innerHTML.split('<tr').slice(1);
+    const rowFor = (name) => rows.find((r) => r.includes(name)) || '';
+    const storeBtn = (row) => (row.match(/<button[^>]*data-action="store-deploy"[^>]*>/) || [''])[0];
+    assert.ok(!/\sdisabled[\s>]/.test(storeBtn(rowFor('Regression Feature'))));
+    assert.ok(!/\sdisabled[\s>]/.test(storeBtn(rowFor('Done Feature'))));
+    assert.ok(/\sdisabled[\s>]/.test(storeBtn(rowFor('Waiting Feature'))));
+
+    // Waiting item cannot be stored
+    mockListeners.batches.length = 0;
+    await window.storeDeployItem('f_wait_1');
+    assert.equal(mockListeners.batches.length, 0);
+
+    // Regression Release item: archive + new Release Item with matching version, in one batch
+    mockListeners.batches.length = 0;
+    await window.storeDeployItem('f_reg_1');
+    assert.equal(mockListeners.batches.length, 1);
+    const batch = mockListeners.batches[0];
+    assert.ok(batch.some((op) => op.op === 'set' && op.path.includes('/stored_deploy_items/stored_f_reg_1_')));
+    assert.ok(batch.some((op) => op.op === 'delete' && op.path.endsWith('/finished/f_reg_1')));
+    const relOp = batch.find((op) => op.op === 'set' && op.path.endsWith('/release_items/rel_b_reg_1'));
+    assert.ok(relOp, 'release item must be written');
+    assert.deepEqual(relOp.opts, { merge: true });
+    assert.equal(relOp.data.releaseVersion, 'v.11.5');
+    assert.equal(relOp.data.backlogId, 'b_reg_1');
+    assert.equal(relOp.data.jiraKey, 'NSA-60001');
+    assert.equal(relOp.data.category, 'Improvement');
+    assert.deepEqual(relOp.data.fePlatforms, ['Android']);
+    assert.deepEqual(relOp.data.feDevs, ['Ilham (Android)']);
+    assert.equal(relOp.data.releaseNotes, 'DS ok');
+    const allowedRelKeys = ['id', 'backlogId', 'name', 'sprint', 'jiraKey', 'category', 'fePlatforms', 'feDevs', 'releaseVersion', 'releaseNotes', 'addedAt', 'updatedAt'];
+    assert.ok(Object.keys(relOp.data).every((k) => allowedRelKeys.includes(k)));
+
+    // Done item with an existing release row: keep id/backlogId/addedAt/notes, move to deploy release version
+    mockListeners.batches.length = 0;
+    await window.storeDeployItem('f_done_1');
+    const relDone = mockListeners.batches[0].find((op) => op.op === 'set' && op.path.includes('/release_items/'));
+    assert.ok(relDone.path.endsWith('/release_items/rel_b_done_1'));
+    assert.equal(relDone.data.releaseVersion, 'v.11.6');
+    assert.equal(relDone.data.addedAt, 1700000000000);
+    assert.equal(relDone.data.backlogId, 'b_done_1');
+    assert.equal(relDone.data.releaseNotes, 'keep me');
+    assert.deepEqual(relDone.data.fePlatforms, ['iOS']);
+
+    // Manual deploy item without backlog snapshot still lands in Release Items
+    const manual = deployMod.buildReleaseItemFromDeploy({ releaseItems: [], getDefaultNextReleaseVersion: () => 'v.11.4' },
+      { id: 'f_manual', name: 'Manual Deploy', sprint: 'Sprint 120', release: '', jiraKey: '' }, 123);
+    assert.equal(manual.id, 'rel_f_manual');
+    assert.equal(manual.releaseVersion, 'v.11.4');
+    assert.deepEqual(manual.fePlatforms, []);
+    assert.equal(manual.addedAt, 123);
+  } finally {
+    t.setDeployItems([]);
+    t.setReleaseItems([]);
+    await t.handleLogout();
+  }
+});

@@ -1,5 +1,53 @@
 import { db, docRef, setDoc, writeBatch } from './firebase.js';
-import { cloneData, escapeHtml, escapeAttr, formatDateShort, getNextOrder } from './utils.js';
+import { cloneData, escapeHtml, escapeAttr, formatDateShort, getNextOrder, VALID_CATEGORIES } from './utils.js';
+
+export const STORABLE_DEPLOY_STATUSES = ['Regression Release', 'Done'];
+
+export function canStoreDeployStatus(status) {
+  return STORABLE_DEPLOY_STATUSES.includes(status);
+}
+
+export function findReleaseItemForDeploy(ctx, item) {
+  if (!item) return null;
+  const relItems = Array.isArray(ctx.releaseItems) ? ctx.releaseItems : [];
+  const backlogKey = String(item.fromBacklog?.id || item.id || '');
+  return relItems.find(r => r.id === `rel_${backlogKey}` || r.backlogId === backlogKey)
+    || (item.jiraKey ? relItems.find(r => r.jiraKey === item.jiraKey && r.name === item.name) : null)
+    || null;
+}
+
+export function buildReleaseItemFromDeploy(ctx, item, now = Date.now()) {
+  const src = item.fromBacklog && typeof item.fromBacklog === 'object' ? item.fromBacklog : null;
+  const backlogKey = String(src?.id || item.id).slice(0, 128);
+  const existing = findReleaseItemForDeploy(ctx, item);
+
+  const platformsFromSrc = src && typeof ctx.getFrontendPlatforms === 'function' ? ctx.getFrontendPlatforms(src) : [];
+  const fePlatforms = (Array.isArray(existing?.fePlatforms) && existing.fePlatforms.length > 0)
+    ? existing.fePlatforms
+    : platformsFromSrc;
+  const devsFromSrc = src ? [
+    ...(src.androDev || []).map(d => `${d} (Android)`),
+    ...(src.iosDev || []).map(d => `${d} (iOS)`)
+  ] : [];
+  const feDevs = (Array.isArray(existing?.feDevs) && existing.feDevs.length > 0 ? existing.feDevs : devsFromSrc).slice(0, 8);
+  const rawCategory = existing?.category || src?.category;
+  const releaseVersion = String(item.release || existing?.releaseVersion || ctx.getDefaultNextReleaseVersion?.() || 'v.11.4').trim().slice(0, 100);
+
+  return {
+    id: existing?.id || `rel_${backlogKey}`,
+    backlogId: existing?.backlogId || backlogKey,
+    name: String(item.name || existing?.name || 'Untitled Release Item').slice(0, 500),
+    sprint: String(item.sprint || existing?.sprint || '').slice(0, 100),
+    jiraKey: String(item.jiraKey || existing?.jiraKey || '').slice(0, 200),
+    category: VALID_CATEGORIES.includes(rawCategory) ? rawCategory : 'Uncategorized',
+    fePlatforms,
+    feDevs,
+    releaseVersion,
+    releaseNotes: String(existing?.releaseNotes ?? src?.notes ?? '').slice(0, 5000),
+    addedAt: Number.isInteger(existing?.addedAt) ? existing.addedAt : now,
+    updatedAt: now
+  };
+}
 
 export function renderFinishedTable(ctx) {
   const tbody = document.getElementById('finishedTableBody');
@@ -49,16 +97,16 @@ export function renderFinishedTable(ctx) {
   const canEditDeploy = ctx.canEditDeployItems();
 
   tbody.innerHTML = items.map((item, idx) => {
-    const isDone = item.deploymentStatus === 'Done';
-    const canStoreNow = canEditDeploy && isDone;
+    const isStorable = canStoreDeployStatus(item.deploymentStatus);
+    const canStoreNow = canEditDeploy && isStorable;
     const storeBtnClass = canStoreNow
       ? 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm transition cursor-pointer'
       : 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 opacity-75 cursor-not-allowed';
     const storeBtnTitle = !canEditDeploy
       ? 'Hanya Admin & AO yang dapat melakukan Store Item'
-      : isDone
-      ? 'Store Item: Simpan ke arsip & hilangkan dari daftar aktif'
-      : 'Tersedia hanya jika Deployment Status sudah Done';
+      : isStorable
+      ? `Store Item: arsipkan & tampilkan di Release Items ${item.release || ''}`.trim()
+      : 'Tersedia jika Deployment Status sudah Regression Release atau Done';
 
     return `
     <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
@@ -219,8 +267,8 @@ export function initDeployModule(ctx) {
     const item = ctx.deployItems.find(f => f.id === id);
     if (!item) return;
 
-    if (item.deploymentStatus !== 'Done') {
-      ctx.showToast('Store Item hanya aktif jika Deployment Status sudah Done.');
+    if (!canStoreDeployStatus(item.deploymentStatus)) {
+      ctx.showToast('Store Item hanya aktif jika Deployment Status sudah Regression Release atau Done.');
       return;
     }
 
@@ -233,18 +281,22 @@ export function initDeployModule(ctx) {
       storedAt: Date.now(),
       storedBy: ctx.currentUserProfile?.displayName || ctx.currentUserProfile?.email || 'Admin'
     };
+    const prevRelease = findReleaseItemForDeploy(ctx, item);
+    const prevReleaseBackup = prevRelease ? cloneData(prevRelease) : null;
+    const relPayload = buildReleaseItemFromDeploy(ctx, item);
 
     ctx.indicateSaving('Storing Item...');
     try {
       const batch = writeBatch(db);
       batch.set(docRef('stored_deploy_items', storedId), storedPayload);
+      batch.set(docRef('release_items', relPayload.id), relPayload, { merge: true });
       batch.delete(docRef('finished', id));
       await batch.commit();
-      await ctx.recordActivity('STORE', item.jiraKey || item.sprint, item.name, 'menyimpan (Store) Deploy Item ke arsip');
+      await ctx.recordActivity('STORE', item.jiraKey || item.sprint, item.name, `menyimpan (Store) Deploy Item ke arsip & Release Items ${relPayload.releaseVersion}`);
       ctx.indicateSaved();
 
       let undone = false;
-      ctx.showToast(`✅ "${item.name}" berhasil di-store & disimpan di arsip!`, {
+      ctx.showToast(`✅ "${item.name}" di-store & masuk Release Items ${relPayload.releaseVersion}`, {
         actionLabel: 'Undo',
         onAction: async () => {
           if (undone) return;
@@ -254,6 +306,11 @@ export function initDeployModule(ctx) {
             const undoBatch = writeBatch(db);
             undoBatch.delete(docRef('stored_deploy_items', storedId));
             undoBatch.set(docRef('finished', backupItem.id), backupItem);
+            if (prevReleaseBackup) {
+              undoBatch.set(docRef('release_items', relPayload.id), prevReleaseBackup, { merge: true });
+            } else {
+              undoBatch.delete(docRef('release_items', relPayload.id));
+            }
             await undoBatch.commit();
             await ctx.recordActivity('RESTORE', backupItem.jiraKey || backupItem.sprint, backupItem.name, 'membatalkan Store Item (Undo)');
             ctx.indicateSaved();
@@ -263,12 +320,24 @@ export function initDeployModule(ctx) {
             ctx.indicateSaveError(err);
           }
         },
-        secondaryLabel: 'Lihat Archive',
-        onSecondary: () => window.openStoredItemsModal()
+        secondaryLabel: 'Lihat Release Items',
+        onSecondary: () => window.openReleaseItemsForVersion?.(relPayload.releaseVersion)
       });
     } catch (e) {
       console.error('storeDeployItem error:', e);
       ctx.indicateSaveError(e);
+    }
+  };
+
+  window.openReleaseItemsForVersion = function(version) {
+    window.switchTab?.('releases');
+    const sel = document.getElementById('releaseVersionFilter');
+    if (sel && version) {
+      const hasOption = Array.from(sel.options || []).some(o => o.value === version);
+      if (hasOption) {
+        sel.value = version;
+        window.renderReleaseItemsView?.();
+      }
     }
   };
 
